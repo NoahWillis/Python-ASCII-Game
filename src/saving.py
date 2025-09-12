@@ -1,0 +1,252 @@
+import json
+from map import Map
+
+def save_character(name, char_class, level, hit_points, mana_points, armor_class, filename="character_save.txt"):
+    with open(filename, "w") as f:
+        f.write(f"Name: {name}\n")
+        f.write(f"Class: {char_class}\n")
+        # Save race if available
+        if hasattr(save_character, 'char_race'):
+            f.write(f"Race: {save_character.char_race}\n")
+        f.write(f"Level: {level}\n")
+        f.write(f"Hit Points: {hit_points}\n")
+        f.write(f"Mana Points: {mana_points}\n")
+        f.write(f"Armor Class: {armor_class}\n")
+        # Save stats
+        if hasattr(save_character, 'stats'):
+            stats_str = ", ".join([f"{k}={v}" for k, v in save_character.stats.items()])
+            f.write(f"Stats: {stats_str}\n")
+        # Save skills with proficiency
+        if hasattr(save_character, 'skills'):
+            skills_str = ", ".join([
+                f"{k}|{v['ability']}|{v['description']}|{int(v.get('proficient', False))}" for k, v in save_character.skills.items()
+            ])
+            f.write(f"Skills: {skills_str}\n")
+        # Save prof_skills
+        if hasattr(save_character, 'prof_skills'):
+            f.write(f"Prof Skills: {', '.join(save_character.prof_skills)}\n")
+        # Save languages
+        if hasattr(save_character, 'languages'):
+            f.write(f"Languages: {', '.join(save_character.languages)}\n")
+        # Save inventory if available
+        def serialize_item(item):
+            if hasattr(item, 'name') and hasattr(item, 'type'):
+                hit_die = getattr(item, 'hitDie', '')
+                armor_class = getattr(item, 'armor_class', '')
+                return f"{item.name}|{item.type}|{item.current_stack}|{item.max_stack}|{item.equipment_slot if hasattr(item, 'equipment_slot') and item.equipment_slot else ''}|{hit_die}|{armor_class}"
+            return str(item)
+        if hasattr(save_character, 'inventory'):
+            f.write("Inventory: " + ", ".join([serialize_item(item) for item in save_character.inventory]) + "\n")
+        # Always save equipment, even if empty
+        if hasattr(save_character, 'equipment'):
+            f.write("Equipment: " + ", ".join([serialize_item(item) for item in save_character.equipment]) + "\n")
+        else:
+            f.write("Equipment: \n")
+        # Save equipped slots for armor
+        if hasattr(save_character, 'equipped_slots'):
+            equipped_str = ", ".join([
+                f"{slot}={serialize_item(item)}" for slot, item in save_character.equipped_slots.items()
+            ])
+            f.write(f"Equipped Slots: {equipped_str}\n")
+        # Save player position and map coordinates if available
+        if hasattr(save_character, 'player_x'):
+            f.write(f"Player X: {save_character.player_x}\n")
+        if hasattr(save_character, 'player_y'):
+            f.write(f"Player Y: {save_character.player_y}\n")
+        if hasattr(save_character, 'current_coords'):
+            f.write(f"Current Coords: {save_character.current_coords}\n")
+    return
+
+def load_character(filename="character_save.txt"):
+    character_data = {}
+    try:
+        with open(filename, "r") as f:
+            for line in f:
+                key, value = line.strip().split(":", 1)
+                character_data[key.strip()] = value.strip()
+        # Load inventory, player position and map coordinates if present
+        from items import Items
+        def deserialize_item(item_str):
+            parts = [p.strip() for p in item_str.split("|")]
+            if len(parts) >= 4:
+                name, type_, current_stack, max_stack = parts[:4]
+                equipment_slot = parts[4] if len(parts) > 4 and parts[4] else None
+                hit_die = parts[5] if len(parts) > 5 and parts[5] else None
+                try:
+                    armor_class = int(parts[6]) if len(parts) > 6 and parts[6] else None
+                except ValueError:
+                    armor_class = None
+                itm = Items(name, type_, int(max_stack), equipment_slot=equipment_slot)
+                if hit_die:
+                    itm.hitDie = hit_die
+                if armor_class is not None:
+                    itm.armor_class = armor_class
+                # ...existing stack logic...
+                try:
+                    stack_val = int(current_stack)
+                    if stack_val < itm.min_stack:
+                        stack_val = itm.min_stack
+                    elif stack_val > itm.max_stack:
+                        stack_val = itm.max_stack
+                    itm.set_current_stack(stack_val)
+                except Exception:
+                    itm.set_current_stack(itm.min_stack)
+                return itm
+            return item_str
+        # Load stats
+        if "Stats" in character_data:
+            stats = {}
+            for stat_pair in character_data["Stats"].split(","):
+                if "=" in stat_pair:
+                    k, v = stat_pair.split("=")
+                    stats[k.strip()] = int(v.strip())
+            character_data["Stats"] = stats
+        # Load skills with proficiency
+        if "Skills" in character_data:
+            skills = {}
+            for skill_str in character_data["Skills"].split(","):
+                parts = [p.strip() for p in skill_str.split("|")]
+                if len(parts) >= 4:
+                    name, ability, desc, prof = parts[:4]
+                    skills[name] = {"ability": ability, "description": desc, "proficient": bool(int(prof))}
+            character_data["Skills"] = skills
+        # Load prof_skills
+        if "Prof Skills" in character_data:
+            character_data["Prof Skills"] = [s.strip() for s in character_data["Prof Skills"].split(",") if s.strip()]
+        # Load languages
+        if "Languages" in character_data:
+            character_data["Languages"] = [l.strip() for l in character_data["Languages"].split(",") if l.strip()]
+        if "Inventory" in character_data:
+            inv = character_data["Inventory"]
+            character_data["Inventory"] = [deserialize_item(item) for item in inv.split(",") if item.strip()]
+        if "Equipment" in character_data:
+            equip = character_data["Equipment"]
+            character_data["Equipment"] = [deserialize_item(item) for item in equip.split(",") if item.strip()]
+        if "Equipped Slots" in character_data:
+            eq_slots = character_data["Equipped Slots"]
+            equipped_slots = {}
+            for slot_item in eq_slots.split(","):
+                if "=" in slot_item:
+                    slot, item_str = slot_item.split("=", 1)
+                    equipped_slots[slot.strip()] = deserialize_item(item_str.strip())
+            character_data["Equipped Slots"] = equipped_slots
+        if "Player X" in character_data:
+            character_data["Player X"] = int(character_data["Player X"])
+        if "Player Y" in character_data:
+            character_data["Player Y"] = int(character_data["Player Y"])
+        if "Current Coords" in character_data:
+            coords_str = character_data["Current Coords"]
+            character_data["Current Coords"] = tuple(map(int, coords_str.strip('()').split(',')))
+        # Load race
+        if "Race" in character_data:
+            character_data["Race"] = character_data["Race"]
+        return character_data
+    except FileNotFoundError:
+        print("Save file not found.")
+        return None
+    
+
+    
+def export_map(map_obj):
+    return [[tile.symbol for tile in row] for row in map_obj.map_data]
+
+def save_maps(maps, folder="mapSave"):
+    import os
+    folder_path = os.path.join(os.path.dirname(__file__), '..', folder)
+    os.makedirs(folder_path, exist_ok=True)
+    for coords, map_tuple in maps.items():
+        region_filename = f"region_{coords[0]}_{coords[1]}.json"
+        region_path = os.path.join(folder_path, region_filename)
+        if len(map_tuple) == 4:
+            map_obj, px, py, enemy_positions = map_tuple
+        else:
+            map_obj, px, py = map_tuple
+            enemy_positions = []
+        # Collect river tiles (box-drawing chars)
+        river_tiles = []
+        for y in range(map_obj.height):
+            for x in range(map_obj.width):
+                symbol = map_obj.map_data[y][x].symbol
+                if symbol in {'│', '─', '┌', '┐', '└', '┘', '├', '┤', '┬', '┴', '┼'}:
+                    river_tiles.append((y, x, symbol))
+        save_data = {
+            "coords": coords,
+            "map": export_map(map_obj),
+            "player": [px, py],
+            "enemies": enemy_positions,
+            "rivers": river_tiles
+        }
+        with open(region_path, "w") as f:
+            json.dump(save_data, f)
+    return
+
+def load_maps(folder="mapSave"):
+    import os
+    from tile import Tile, plains, forest, pines, mountain, water, village, cave, dungeon, ruins, city, castle, valley, dense_forest, tall_grass, sand_dune, crystal, grave, magic_circle, waterfall, mushroom_patch, campfire, obelisk, fog, lava, ice, swamp, bridge, road, portal, trap, treasure, shrine, ruined_wall, mushroom_patch, desert, snow, grave
+    symbol_map = {
+        plains.symbol.strip(): plains,
+        forest.symbol.strip(): forest,
+        pines.symbol.strip(): pines,
+        mountain.symbol.strip(): mountain,
+        water.symbol.strip(): water,
+        village.symbol.strip(): village,
+        cave.symbol.strip(): cave,
+        dungeon.symbol.strip(): dungeon,
+        ruins.symbol.strip(): ruins,
+        city.symbol.strip(): city,
+        valley.symbol.strip(): valley,
+        dense_forest.symbol.strip(): dense_forest,
+        tall_grass.symbol.strip(): tall_grass,
+        sand_dune.symbol.strip(): sand_dune,
+        crystal.symbol.strip(): crystal,
+        grave.symbol.strip(): grave,
+        magic_circle.symbol.strip(): magic_circle,
+        waterfall.symbol.strip(): waterfall,
+        mushroom_patch.symbol.strip(): mushroom_patch,
+        campfire.symbol.strip(): campfire,
+        castle.symbol.strip(): castle,
+        obelisk.symbol.strip(): obelisk,
+        fog.symbol.strip(): fog,
+        lava.symbol.strip(): lava,
+        ice.symbol.strip(): ice,
+        swamp.symbol.strip(): swamp,
+        bridge.symbol.strip(): bridge,
+        road.symbol.strip(): road,
+        portal.symbol.strip(): portal,
+        trap.symbol.strip(): trap,
+        treasure.symbol.strip(): treasure,
+        shrine.symbol.strip(): shrine,
+        ruined_wall.symbol.strip(): ruined_wall,
+        mushroom_patch.symbol.strip(): mushroom_patch,
+        desert.symbol.strip(): desert,
+        snow.symbol.strip(): snow,
+        grave.symbol.strip(): grave,
+        '│': Tile('│', '\033[34m'), '─': Tile('─', '\033[34m'),
+        '┌': Tile('┌', '\033[34m'), '┐': Tile('┐', '\033[34m'),
+        '└': Tile('└', '\033[34m'), '┘': Tile('┘', '\033[34m'),
+        '├': Tile('├', '\033[34m'), '┤': Tile('┤', '\033[34m'),
+        '┬': Tile('┬', '\033[34m'), '┴': Tile('┴', '\033[34m'),
+        '┼': Tile('┼', '\033[34m'),
+    }
+    folder_path = os.path.join(os.path.dirname(__file__), '..', folder)
+    maps = {}
+    if not os.path.exists(folder_path):
+        return maps
+    for fname in os.listdir(folder_path):
+        if fname.startswith('region_') and fname.endswith('.json'):
+            region_path = os.path.join(folder_path, fname)
+            with open(region_path, "r") as f:
+                data = json.load(f)
+            coords = tuple(data["coords"])
+            map_obj = Map(len(data["map"][0]), len(data["map"]))
+            map_obj.map_data = [
+                [symbol_map.get(symbol.strip(), plains) for symbol in row]
+                for row in data["map"]
+            ]
+            # Restore river tiles
+            for y, x, symbol in data.get("rivers", []):
+                map_obj.map_data[y][x] = symbol_map.get(symbol, Tile(symbol, '\033[34m'))
+            px, py = data["player"]
+            enemy_positions = data.get("enemies", [])
+            maps[coords] = (map_obj, px, py, enemy_positions)
+    return maps
