@@ -62,6 +62,7 @@ water_flask = Items("Water Flask", "consumable", 2)
 torch = Items("Torch", "tool", 1, equipment_slot="offhand")
 
 width = os.get_terminal_size().columns
+height = os.get_terminal_size().lines 
 
 global maps
 
@@ -178,7 +179,7 @@ def create_new_game():
     print("Creating a new game...")
     box_width = 40
     box_x = (width - box_width) // 2
-    box_y = 10
+    box_y = height // 4
     print("\n" * box_y)
     print(" " * box_x + "+" + "-" * (box_width - 2) + "+")
     print(" " * box_x + "|{:^{w}}|".format("Character Creation", w=box_width-2))
@@ -264,16 +265,17 @@ def create_new_game():
                 show_info(class_names[class_selected])
             elif key in {b'\r', b'\n'}:
                 clear_screen()
-                hitpoints = classes.get(class_names[class_selected], {}).get('hit_points', 0)
-                manapoints = classes.get(class_names[class_selected], {}).get('mana_points', 0)
-                skills = classes.get(class_names[class_selected], {}).get('skills', [])
-                desc = classes.get(class_names[class_selected], {}).get('description', '')
-                desc_lines = textwrap.wrap(desc, width=box_width-4)  # 4 for padding
                 box_width = 60
                 box_x = (width - box_width) // 2
-                box_y = 10
+                box_y = height // 5
                 while True:
                     clear_screen()
+                    hitpoints = classes.get(class_names[class_selected], {}).get('hit_points', 0)
+                    manapoints = classes.get(class_names[class_selected], {}).get('mana_points', 0)
+                    skills = classes.get(class_names[class_selected], {}).get('skills', [])
+                    desc = classes.get(class_names[class_selected], {}).get('description', '')
+                    desc_lines = textwrap.wrap(desc, width=box_width-4)  # 4 for padding
+
                     print("\n" * box_y)
                     print(" " * box_x + "┌" + "─" * (box_width - 2) + "┐")
                     print(" " * box_x + "│{:^{w}}│".format(f"Class: {class_names[class_selected]}", w=box_width-2))
@@ -1348,14 +1350,6 @@ def enter_cave(maps, current_coords, player_x, player_y, character):
     
 def main_menu():
     clear_screen()
-    logo = [
-        r"  ____   _   _   ____  ",
-        r" |  _ \ | \ | | |  _ \ ",
-        r" | | | ||  \| | | | | |",
-        r" | |_| || |\  | | |_| |",
-        r" |____/ |_| \_| |____/ "
-        r""
-    ]
 
     logo = r'''
                     ______________                  
