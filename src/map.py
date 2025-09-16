@@ -1,5 +1,5 @@
 from random import randint, choice, random
-from tile import Tile, plains, forest, pines, mountain, water, village, cave, dungeon, ruins, city, desert, snow, lava, ice, swamp, bridge, road, portal, trap, treasure, shrine, ruined_wall, dense_forest, tall_grass, sand_dune, crystal, grave, magic_circle, waterfall, mushroom_patch, campfire, castle, obelisk, fog
+from tile import Tile, plains, forest, pines, mountain, water, village, cave, dungeon, ruins, city, desert, snow, lava, ice, swamp, bridge, road, portal, trap, treasure, shrine, ruined_wall, dense_forest, tall_grass, sand_dune, crystal, grave, magic_circle, waterfall, mushroom_patch, campfire, castle, obelisk, fog, ocean
 from tile import valley, exit_tile
 from tile import ANSI_WHITE
 import os
@@ -8,18 +8,27 @@ size = os.get_terminal_size()
 term_width = size.columns
 term_height = size.lines
 
+LAND_MASSES = {plains, snow, desert}
+LAND_TILES = {plains, forest, pines, desert, snow, tall_grass, sand_dune, dense_forest}
+
 class Map:
     def __init__(self, width: int, height: int) -> None:
         self.width = width
         self.height = height
-        total_steps = 40  # Estimate total steps (patches, rivers, valleys, etc.)
-        current_step = 0
+
+        self.area = width * height
 
         # Example for each patch:
         self.map_data: list[list[Tile]]
         self.generate_map()
+
+
+
+        # Generate land masses
+        self.generate_patch(plains, randint(1, 3), width//2, self.area//2, True)
+
         progress_bar(0, self.width // 10)
-        for _ in range(width // 10):
+        for _ in range(width // 25):
             self.generate_patch(water, randint(0, 5), 10, 60)
             self.generate_patch(desert, randint(0, 2), 10, 120)
             self.generate_patch(snow, randint(0, 2), 10, 120)
@@ -53,13 +62,11 @@ class Map:
             self.generate_patch(obelisk, randint(0, 2), 1, 1)
             self.generate_patch(fog, randint(0, 2), 10, 150)
             self.generate_valleys(randint(0, 3))
-            self.generate_river(150)
-
 
             progress_bar(_+1, width // 10)
 
     def generate_map(self) -> None:
-        self.map_data = [[plains for _ in range(self.width)] for _ in range(self.height)]
+        self.map_data = [[ocean for _ in range(self.width)] for _ in range(self.height)]
 
     def generate_patch(
             self,
@@ -95,8 +102,8 @@ class Map:
                     y_idx = start_y + i
                     x_idx = start_x + j
                     if 0 <= y_idx < self.height and 0 <= x_idx < self.width:
-                        if self.map_data[y_idx][x_idx].symbol in {'│', '─', '┌', '┐', '└', '┘', '├', '┤', '┬', '┴', '┼'}:
-                            continue  # Don't overwrite river tiles
+                        if self.map_data[y_idx][x_idx] not in LAND_MASSES:
+                            continue
                         # Ensure only Tile objects are assigned
                         if isinstance(tile, Tile):
                             self.map_data[y_idx][x_idx] = tile

@@ -53,6 +53,7 @@ tabard = Items("Tabard", "equipment", 1, equipment_slot="torso")
 surcoat = Items("Surcoat", "equipment", 1, equipment_slot="torso")
 
 #--------------------------------------Currency---------------------------------------------
+
 copper_coin = Items("Copper Coin(s)", "currency", 1,)
 silver_coin = Items("Silver Coin(s)", "currency", 1,)
 gold_coin = Items("Gold Coin(s)", "currency", 1,)
@@ -62,6 +63,7 @@ water_flask = Items("Water Flask", "consumable", 2)
 torch = Items("Torch", "tool", 1, equipment_slot="offhand")
 
 width = os.get_terminal_size().columns
+height = os.get_terminal_size().lines
 
 global maps
 
@@ -178,7 +180,7 @@ def create_new_game():
     print("Creating a new game...")
     box_width = 40
     box_x = (width - box_width) // 2
-    box_y = 10
+    box_y = height // 4
     print("\n" * box_y)
     print(" " * box_x + "+" + "-" * (box_width - 2) + "+")
     print(" " * box_x + "|{:^{w}}|".format("Character Creation", w=box_width-2))
@@ -264,15 +266,15 @@ def create_new_game():
                 show_info(class_names[class_selected])
             elif key in {b'\r', b'\n'}:
                 clear_screen()
-                hitpoints = classes.get(class_names[class_selected], {}).get('hit_points', 0)
-                manapoints = classes.get(class_names[class_selected], {}).get('mana_points', 0)
-                skills = classes.get(class_names[class_selected], {}).get('skills', [])
-                desc = classes.get(class_names[class_selected], {}).get('description', '')
-                desc_lines = textwrap.wrap(desc, width=box_width-4)  # 4 for padding
                 box_width = 60
                 box_x = (width - box_width) // 2
-                box_y = 10
+                box_y = height // 6
                 while True:
+                    hitpoints = classes.get(class_names[class_selected], {}).get('hit_points', 0)
+                    manapoints = classes.get(class_names[class_selected], {}).get('mana_points', 0)
+                    skills = classes.get(class_names[class_selected], {}).get('skills', [])
+                    desc = classes.get(class_names[class_selected], {}).get('description', '')
+                    desc_lines = textwrap.wrap(desc, width=box_width-4)  # 4 for padding
                     clear_screen()
                     print("\n" * box_y)
                     print(" " * box_x + "┌" + "─" * (box_width - 2) + "┐")
@@ -487,7 +489,7 @@ def create_new_game():
 
 def roll_stat():
     rolls = [random.randint(1, 6) for _ in range(4)]
-    return sum(sorted(rolls)[1:])  # 
+    return sum(sorted(rolls)[1:])  # Drop lowest roll
 
 def roll_stats():
     return [roll_stat() for _ in range(6)]
@@ -1378,7 +1380,7 @@ def main_menu():
     "        __   /^^\\         __        /^^^^^\\         __   /^^\\         ",
     "       /  \\_/    \\___    /  \\______/       \\___    /  \\_/    \\___     ",
     "   ___/     \\        \\__/         /            \\__/              \\    ",
-    "  /          \\__       /          \\             _/                \\   ",
+    "  /          \\___      /          \\             _/                \\   ",
     " /               \\   _/            \\         __/                   \\  ",
     "/                 \\_/               \\_______/                       \\ ",
     ]

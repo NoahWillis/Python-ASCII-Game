@@ -68,7 +68,7 @@ obelisk = Tile('▐', ANSI_WHITE, bg_color=ANSI_BG_WHITE)
 fog = Tile(' ', ANSI_GRAY, bg_color=ANSI_BG_GRAY)
 
 
-ocean = Tile("~", ANSI_BLUE, bg_color=ANSI_BG_BLUE)  # Ocean tile
+ocean = Tile("░", ANSI_BLUE, bg_color=ANSI_BG_BLUE)  # Ocean tile
 exit_tile = Tile("E", ANSI_MAGENTA, bg_color=ANSI_BG_MAGENTA)  # Exit tile for enterables
 
 enemy_skeleton = Tile("S", ANSI_WHITE)
