@@ -8,7 +8,7 @@ from character import player, races, open_inventory
 from map import Map, generate_cave_map, generate_dungeon_map
 from tile import ANSI_RED, ANSI_RESET, cave, dungeon, ruins, mountain, valley, exit_tile, village, city, plains
 from tile import enemy_skeleton, enemy_bandit, enemy_wolf, enemy_zombie, enemy_bandit_leader, enemy_spider, enemy_slime, enemy_bandit_archer, enemy_witch, enemy_minotaur
-from saving import save_character, load_character, save_maps, load_maps
+from saving import save_character, load_character, save_maps, load_maps, save_world_fast, load_world_fast
 from items import Items
 
 #--------------------------------------Weapons---------------------------------------------
@@ -105,7 +105,12 @@ def save_game(character, current_coords, maps, player_x, player_y, game_map):
     )
 
     maps[current_coords] = (game_map, player_x, player_y, enemy_positions)
-    save_maps(maps)
+    # Use the fast async saver to avoid blocking the main thread on large worlds
+    try:
+        save_world_fast(maps, async_write=True)
+    except Exception:
+        # Fallback to JSON save if fast saver fails for any reason
+        save_maps(maps)
 
 def get_string(prompt=""):
     print(prompt, end="", flush=True)
@@ -292,7 +297,7 @@ def move_enemies_toward_player(game_map, player_x, player_y, enemy_states):
 
 
 def start_game(character, loaded_maps):
-    map_folder = os.path.join(os.path.dirname(__file__), '..', 'mapSave')
+    map_folder = os.path.join(os.path.dirname(__file__), '..', 'worldSave')
     if os.path.exists(map_folder):
         for fname in os.listdir(map_folder):
             fpath = os.path.join(map_folder, fname)
@@ -309,55 +314,17 @@ def start_game(character, loaded_maps):
         maps = loaded_maps
         current_coords = char_data["Current Coords"]
         game_map, player_x, player_y = maps[current_coords][:3]
-    else:
-        game_map = Map(4000, 4000)
 
-        player_x, player_y = game_map.find_landmass_spawn()
-        maps = {}
-        current_coords = (0, 0)
-        maps[current_coords] = (game_map, player_x, player_y)
+    game_map = Map(4000, 4000)
+
+    player_x, player_y = game_map.find_landmass_spawn()
+    maps = {}
+    current_coords = (0, 0)
+    maps[current_coords] = (game_map, player_x, player_y)
 
     clear_screen()
-    game_map.display_map()
-    draw_player(player_x, player_y)
-    draw_enemies(game_map)
 
     while True:
-        # Movement input
-        key = msvcrt.getch()
-        if key == b'w' and player_y > 0:
-            player_y -= 1
-        elif key == b's' and player_y < game_map.height - 1:
-            player_y += 1
-        elif key == b'a' and player_x > 0:
-            player_x -= 1
-        elif key == b'd' and player_x < game_map.width - 1:
-            player_x += 1
-        elif key == b'q':
-            break
-        elif key == b'q':
-            # Quit the game
-            clear_screen()
-            print("Thanks for playing!")
-            save_game(character, current_coords, maps, player_x, player_y, game_map)
-            quit()
-        elif key == b'i':
-            open_inventory(character, width, height)
-        elif key.lower() == b'p':
-            pass  # Pause functionality can be added later
-        elif key in {b'\r', b'\n'}:
-            current_tile = game_map.map_data[player_y][player_x]
-            if current_tile.symbol.strip() in {cave.symbol.strip(), dungeon.symbol.strip(), ruins.symbol.strip()}:
-                clear_screen()
-                if current_tile.symbol.strip() == cave.symbol.strip():
-                    area_type = 'cave'
-                elif current_tile.symbol.strip() == dungeon.symbol.strip():
-                    area_type = 'dungeon'
-                else:
-                    area_type = 'ruins'
-                if area_type == 'cave':
-                    enter_cave(maps, current_coords, player_x, player_y, character)
-                    
         half_w = term_width // 2
         half_h = term_height // 2
         min_x = max(0, player_x - half_w)
@@ -380,6 +347,41 @@ def start_game(character, loaded_maps):
             # Move cursor to the player's position within the viewport and draw '@'
             print(f"\033[{rel_y+1};{rel_x+1}H{ANSI_RED}@{ANSI_RESET}", end='', flush=True)
 
+        # Movement input
+        key = msvcrt.getch()
+        if key == b'w' and player_y > 0:
+            player_y -= 1
+        elif key == b's' and player_y < game_map.height - 1:
+            player_y += 1
+        elif key == b'a' and player_x > 0:
+            player_x -= 1
+        elif key == b'd' and player_x < game_map.width - 1:
+            player_x += 1
+        elif key == b'q':
+            # Quit the game
+            clear_screen()
+            print("Thanks for playing!")
+            save_game(character, current_coords, maps, player_x, player_y, game_map)
+            quit()
+        elif key == b'i':
+            open_inventory(character, width, height)
+            save_world_fast(maps)
+        elif key.lower() == b'p':
+            pass  # Pause functionality can be added later
+        elif key in {b'\r', b'\n'}:
+            current_tile = game_map.map_data[player_y][player_x]
+            if current_tile.symbol.strip() in {cave.symbol.strip(), dungeon.symbol.strip(), ruins.symbol.strip()}:
+                clear_screen()
+                if current_tile.symbol.strip() == cave.symbol.strip():
+                    area_type = 'cave'
+                elif current_tile.symbol.strip() == dungeon.symbol.strip():
+                    area_type = 'dungeon'
+                else:
+                    area_type = 'ruins'
+                if area_type == 'cave':
+                    enter_cave(maps, current_coords, player_x, player_y, character)
+                    
+ 
 
 
 

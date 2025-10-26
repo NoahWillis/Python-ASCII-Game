@@ -607,240 +607,264 @@ class player:
         print(" " * box_x + "+" + "-" * (box_width - 2) + "+")
         print(f'{"":^{box_x}}', end="")
         name = get_string("enter your character name: ")
-        while True:
-            if not race_confirmed:
-                clear_screen()
-                print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                print(f"{'Choose your character race: ':^{width}}")
-                print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                for idx, race in enumerate(race_names):
-                    option_text = race.center(width)
-                    line = f"{option_text}"
-                    if idx == race_selected:
-                        print(f"\033[47m\033[30m{line}\033[0m")
-                    else:
-                        print(line)
-                print("Press I for info and enter to select")
-                key = msvcrt.getch()
-                if key == b'w' and race_selected > 0:
-                    race_selected -= 1
-                elif key == b's' and race_selected < len(race_names) - 1:
-                    race_selected += 1
-                elif key == b'i':
-                    self.show_info(race_names[race_selected], width, height)
-                elif key in {b'\r', b'\n'}:
-                    print(f"\nYou chose: {race_names[race_selected]}")
-                    input("Press any key to continue...")
-                    if "one extra" in races.get(race_names[race_selected], {}).get("languages", []):
-                        print(f"{'You gain proficiency in one extra language of your choice.':^{width}}")
-                        print(f"{'Choose your extra language: ':^{width}}")
-                        extra_language_selected = 0
-                        extra_language_names = languages.copy()
-                        while True:
-                            clear_screen()
-                            print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                            print(f"{'Choose your extra language: ':^{width}}")
-                            print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                            for idx, lang in enumerate(extra_language_names):
-                                option_text = lang.center(width)
-                                line = f"{option_text}"
-                                if idx == extra_language_selected:
-                                    print(f"\033[47m\033[30m{line}\033[0m")
-                                else:
-                                    print(line)
-                            print("Press I for info and enter to select")
-                            key = msvcrt.getch()
-                            if key == b'w' and extra_language_selected > 0:
-                                extra_language_selected -= 1
-                            elif key == b's' and extra_language_selected < len(extra_language_names) - 1:
-                                extra_language_selected += 1
-                            elif key in {b'\r', b'\n'}:
-                                if extra_language_names[extra_language_selected] in races.get(race_names[race_selected], {}).get("languages", []):
-                                    print(f"\nYou cannot choose a language you already speak.")
-                                    input("Press any key to continue...")
-                                else:
-                                    print(f"\nYou chose: {extra_language_names[extra_language_selected]}")
-                                    input("Press any key to continue...")
-                                    break
-                    race_confirmed = True
-            elif not class_confirmed:
-                clear_screen()
-                print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                print(f"{'Choose your character class: ':^{width}}")
-                print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                for idx, clss in enumerate(class_names):
-                    option_text = clss.center(width)
-                    line = f"{option_text}"
-                    if idx == class_selected:
-                        print(f"\033[47m\033[30m{line}\033[0m")
-                    else:
-                        print(line)
-                print("Press I for info and enter to select")
-
-                key = msvcrt.getch()
-                if key == b'w' and class_selected > 0:
-                    class_selected -= 1
-                elif key == b's' and class_selected < len(class_names) - 1:
-                    class_selected += 1
-                elif key == b'i':
-                    self.show_info(race_names[race_selected], width, height)
-                elif key in {b'\r', b'\n'}:
-                    clear_screen()
-                    box_width = 60
-                    box_x = (width - box_width) // 2
-                    box_y = height // 6
+        while not race_confirmed:
+            clear_screen()
+            print(f"{'+' + ('=' * (width - 2)) + '+'}")
+            print(f"{'Choose your character race: ':^{width}}")
+            print(f"{'+' + ('=' * (width - 2)) + '+'}")
+            for idx, race in enumerate(race_names):
+                option_text = race.center(width)
+                line = f"{option_text}"
+                if idx == race_selected:
+                    print(f"\033[47m\033[30m{line}\033[0m")
+                else:
+                    print(line)
+            print("Press I for info and enter to select")
+            key = msvcrt.getch()
+            if key == b'w' and race_selected > 0:
+                race_selected -= 1
+            elif key == b's' and race_selected < len(race_names) - 1:
+                race_selected += 1
+            elif key == b'i':
+                self.show_info(race_names[race_selected], width, height)
+            elif key in {b'\r', b'\n'}:
+                print(f"\nYou chose: {race_names[race_selected]}")
+                input("Press any key to continue...")
+                if "one extra" in races.get(race_names[race_selected], {}).get("languages", []):
+                    print(f"{'You gain proficiency in one extra language of your choice.':^{width}}")
+                    print(f"{'Choose your extra language: ':^{width}}")
+                    extra_language_selected = 0
+                    extra_language_names = languages.copy()
                     while True:
-                        hitpoints = classes.get(class_names[class_selected], {}).get('hit_points', 0)
-                        manapoints = classes.get(class_names[class_selected], {}).get('mana_points', 0)
-                        skills = classes.get(class_names[class_selected], {}).get('skills', [])
-                        desc = classes.get(class_names[class_selected], {}).get('description', '')
-                        desc_lines = textwrap.wrap(desc, width=box_width-4)  # 4 for padding
                         clear_screen()
-                        print("\n" * box_y)
-                        print(" " * box_x + "┌" + "─" * (box_width - 2) + "┐")
-                        print(" " * box_x + "│{:^{w}}│".format(f"Class: {class_names[class_selected]}", w=box_width-2))
-                        print(" " * box_x + "├" + "─" * (box_width - 2) + "┤")
-                        print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
-                        print(" " * box_x + "│{:<{w}}│".format("Description: ", w=box_width-2))
-                        for line in desc_lines:
-                            print(" " * box_x + "│ {:<{w}} │".format(line, w=box_width-4))
-                        print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
-                        print(" " * box_x + "│{:<{w}}│".format(f"HitPoints: {hitpoints}", w=box_width-2))
-                        print(" " * box_x + "│{:<{w}}│".format(f"ManaPoints: {manapoints}", w=box_width-2))
-                        print(" " * box_x + "│{:<{w}}│".format(f"Skills: {', '.join(skills)}", w=box_width-2))
-                        print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
-                        print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
-                        print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
-                        print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
-                        print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
-                        print(" " * box_x + "├" + "─" * (box_width - 2) + "┤")
-                        print(" " * box_x + "│{:^{w}}│".format(f"Confirm Class? '{class_names[class_selected]}'? (Y/N)", w=box_width-2))
-                        print(" " * box_x + "└" + "─" * (box_width - 2) + "┘")
-                        confirm = msvcrt.getch().lower()
-                    
-                        if confirm == b'y':
-                            print()
-                            print(" " * box_x + "┌" + "─" * (box_width - 2) + "┐")
-                            print(" " * box_x + "│{:^{w}}│".format(f"'{class_names[class_selected]}' confirmed!", w=box_width-2))
-                            print(" " * box_x + "└" + "─" * (box_width - 2) + "┘")
-                            msvcrt.getch()
-                            plr = player(name, class_names[class_selected], race_names[race_selected], 1)
-                            if 'one extra' in plr.languages:
-                                plr.languages.remove('one extra')
-                                plr.languages.append(extra_language_names[extra_language_selected])
-                            class_confirmed = True
-                            return plr
-                            break
-                        elif confirm == b'n':
-                            break
-                        elif confirm == b'd' and class_selected < len(class_names) - 1:
-                            class_selected += 1
-                        elif confirm == b'a' and class_selected > 0 and class_selected != 0:
-                            class_selected -= 1
+                        print(f"{'+' + ('=' * (width - 2)) + '+'}")
+                        print(f"{'Choose your extra language: ':^{width}}")
+                        print(f"{'+' + ('=' * (width - 2)) + '+'}")
+                        for idx, lang in enumerate(extra_language_names):
+                            option_text = lang.center(width)
+                            line = f"{option_text}"
+                            if idx == extra_language_selected:
+                                print(f"\033[47m\033[30m{line}\033[0m")
+                            else:
+                                print(line)
+                        print("Press I for info and enter to select")
+                        key = msvcrt.getch()
+                        if key == b'w' and extra_language_selected > 0:
+                            extra_language_selected -= 1
+                        elif key == b's' and extra_language_selected < len(extra_language_names) - 1:
+                            extra_language_selected += 1
+                        elif key in {b'\r', b'\n'}:
+                            if extra_language_names[extra_language_selected] in races.get(race_names[race_selected], {}).get("languages", []):
+                                print(f"\nYou cannot choose a language you already speak.")
+                                input("Press any key to continue...")
+                            else:
+                                print(f"\nYou chose: {extra_language_names[extra_language_selected]}")
+                                input("Press any key to continue...")
+                                break
+                race_confirmed = True
 
-            else:
+        while not class_confirmed:
+            clear_screen()
+            print(f"{'+' + ('=' * (width - 2)) + '+'}")
+            print(f"{'Choose your character class: ':^{width}}")
+            print(f"{'+' + ('=' * (width - 2)) + '+'}")
+            for idx, clss in enumerate(class_names):
+                option_text = clss.center(width)
+                line = f"{option_text}"
+                if idx == class_selected:
+                    print(f"\033[47m\033[30m{line}\033[0m")
+                else:
+                    print(line)
+            print("Press I for info and enter to select")
+
+            key = msvcrt.getch()
+            if key == b'w' and class_selected > 0:
+                class_selected -= 1
+            elif key == b's' and class_selected < len(class_names) - 1:
+                class_selected += 1
+            elif key == b'i':
+                self.show_info(race_names[race_selected], width, height)
+            elif key in {b'\r', b'\n'}:
+                clear_screen()
+                box_width = 60
+                box_x = (width - box_width) // 2
+                box_y = height // 6
+                while True:
+                    hitpoints = classes.get(class_names[class_selected], {}).get('hit_points', 0)
+                    manapoints = classes.get(class_names[class_selected], {}).get('mana_points', 0)
+                    skills = classes.get(class_names[class_selected], {}).get('skills', [])
+                    desc = classes.get(class_names[class_selected], {}).get('description', '')
+                    desc_lines = textwrap.wrap(desc, width=box_width-4)  # 4 for padding
+                    clear_screen()
+                    print("\n" * box_y)
+                    print(" " * box_x + "┌" + "─" * (box_width - 2) + "┐")
+                    print(" " * box_x + "│{:^{w}}│".format(f"Class: {class_names[class_selected]}", w=box_width-2))
+                    print(" " * box_x + "├" + "─" * (box_width - 2) + "┤")
+                    print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
+                    print(" " * box_x + "│{:<{w}}│".format("Description: ", w=box_width-2))
+                    for line in desc_lines:
+                        print(" " * box_x + "│ {:<{w}} │".format(line, w=box_width-4))
+                    print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
+                    print(" " * box_x + "│{:<{w}}│".format(f"HitPoints: {hitpoints}", w=box_width-2))
+                    print(" " * box_x + "│{:<{w}}│".format(f"ManaPoints: {manapoints}", w=box_width-2))
+                    print(" " * box_x + "│{:<{w}}│".format(f"Skills: {', '.join(skills)}", w=box_width-2))
+                    print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
+                    print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
+                    print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
+                    print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
+                    print(" " * box_x + "│{:^{w}}│".format("", w=box_width-2))
+                    print(" " * box_x + "├" + "─" * (box_width - 2) + "┤")
+                    print(" " * box_x + "│{:^{w}}│".format(f"Confirm Class? '{class_names[class_selected]}'? (Y/N)", w=box_width-2))
+                    print(" " * box_x + "└" + "─" * (box_width - 2) + "┘")
+                    confirm = msvcrt.getch().lower()
+                
+                    if confirm == b'y':
+                        print()
+                        print(" " * box_x + "┌" + "─" * (box_width - 2) + "┐")
+                        print(" " * box_x + "│{:^{w}}│".format(f"'{class_names[class_selected]}' confirmed!", w=box_width-2))
+                        print(" " * box_x + "└" + "─" * (box_width - 2) + "┘")
+                        msvcrt.getch()
+                        plr = player(name, class_names[class_selected], race_names[race_selected], 1)
+                        if 'one extra' in plr.languages:
+                            plr.languages.remove('one extra')
+                            plr.languages.append(extra_language_names[extra_language_selected])
+                        class_confirmed = True
+                        break
+                    elif confirm == b'n':
+                        break
+                    elif confirm == b'd' and class_selected < len(class_names) - 1:
+                        class_selected += 1
+                    elif confirm == b'a' and class_selected > 0 and class_selected != 0:
+                        class_selected -= 1
+
+        
+        clear_screen()
+        print(f"{'+' + ('=' * (width - 2)) + '+'}")
+        print(f"{'Choose your stats: ':^{width}}")
+        print(f"{'+' + ('=' * (width - 2)) + '+'}")
+        print(f"{'Options: ':^{width}}")
+        print(f"{'1. Roll for Stats':^{width}}")
+        print(f"{'2. Use Point Buy ':^{width}}")
+        print(f"{'3. Standard Array':^{width}}")
+        while True:
+            key = msvcrt.getch()
+            if key == b'1' or key == b'3':
+                clear_screen()
+                stat_selected = 0
+                if key == b'1':
+                    temp_stats = roll_stats()
+                else:
+                    temp_stats = [15, 14, 13, 12, 10, 8]
+
+                original_stats = plr.stats.copy()
+                while len(temp_stats) > 0:
+                    clear_screen()
+                    print(f"{'Available Stats:':^{width}}")
+                    print(f"{temp_stats}".center(width))
+                    print(f"{'Assign Stats:':^{width}}")
+                    print()
+                    for idx, stat in enumerate(plr.stats):
+                        option_text = str(stat).center(width)
+                        if plr.stats[stat] != 0:
+                            option_text = f"{stat} ({plr.stats[stat]})".center(width)
+                        line = f"{option_text}"
+                        if idx == stat_selected:
+                            print(f"\033[47m\033[30m{line}\033[0m")
+                        else:
+                            print(line)
+
+                    print()
+                    print(f"{'Proficient Skills:':^{width}}")
+                    for skill in plr.prof_skills:
+                        corresponding_ability = plr.skills[skill]["ability"]
+                        line = f"{skill} : {corresponding_ability[:3].upper()}"
+                        print(f"{line:^{width}}")
+
+                    key = msvcrt.getch()
+                    if key == b'w' and stat_selected > 0:
+                        stat_selected -= 1
+                    elif key == b's' and stat_selected < len(plr.stats) - 1:
+                        stat_selected += 1
+                    elif key in {b'\r', b'\n'}:
+                        if plr.stats[plr.getSelectedStat(stat_selected)] == original_stats[plr.getSelectedStat(stat_selected)]:
+                            num_selected = 0
+                            while True:
+                                clear_screen()
+                                print(f"{'+' + ('=' * (width - 2)) + '+'}")
+                                print(f"{'Choose stat: ':^{width}}")
+                                print(f"{'+' + ('=' * (width - 2)) + '+'}")
+                                for idx, stat_num in enumerate(temp_stats):
+                                    option_text = str(stat_num).center(width)
+                                    line = f"{option_text}"
+                                    if idx == num_selected:
+                                        print(f"\033[47m\033[30m{line}\033[0m")
+                                    else:
+                                        print(line)
+                                key = msvcrt.getch()
+                                if key == b'w' and num_selected > 0:
+                                    num_selected -= 1
+                                elif key == b's' and num_selected < len(temp_stats) - 1:
+                                    num_selected += 1
+                                elif key in {b'\r', b'\n'}:
+                                    plr.stats[plr.getSelectedStat(stat_selected)] += temp_stats[num_selected]
+                                    temp_stats.remove(temp_stats[num_selected])
+                                    break
+                                elif key in {b'\x08', b'\1xb'}:
+                                    # Escape key to go back
+                                    break
+
+                        else:
+                            print(f"\nYou already assigned a value to {plr.getSelectedStat(stat_selected)}.")
+                            input("Press any key to continue...")
                 clear_screen()
                 print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                print(f"{'Choose your stats: ':^{width}}")
+                print(f"{'Character Stats: ':^{width}}")
                 print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                print(f"{'Options: ':^{width}}")
-                print(f"{'1. Roll for Stats':^{width}}")
-                print(f"{'2. Use Point Buy ':^{width}}")
-                print(f"{'3. Standard Array':^{width}}")
-                while True:
-                    key = msvcrt.getch()
-                    if key == b'1' or key == b'3':
-                        clear_screen()
-                        stat_selected = 0
-                        if key == b'1':
-                            temp_stats = roll_stats()
+                print("Stats after assignment:".center(width))
+                for stat, value in plr.stats.items():
+                    print(f"{stat}: {value}".center(width))
+                
+                input("Press any key to continue...")
+                plr.updateAC()
+                
+            elif key == b'2':
+                stats, points, costs = point_buy()
+                stat_selected = 0
+                w, s = False, False
+                while points > 0:
+                    clear_screen()
+                    print(f"{'Point Buy Stats: ':^{width}}")
+                    print(f"Assign stats...".center(width))
+                    print()
+                    for idx, stat in enumerate(plr.stats):
+                        option_text = str(stat).center(width)
+                        if plr.stats[stat] != 0:
+                            option_text = f"{stat} ({plr.stats[stat]})".center(width)
+                        line = f"{option_text}"
+                        if idx == stat_selected:
+                            print(f"\033[47m\033[30m{line}\033[0m")
                         else:
-                            temp_stats = [15, 14, 13, 12, 10, 8]
-
-                        original_stats = plr.stats.copy()
-                        while len(temp_stats) > 0:
-                            clear_screen()
-                            print(f"{'Available Stats:':^{width}}")
-                            print(f"{temp_stats}".center(width))
-                            print(f"{'Assign Stats:':^{width}}")
-                            print()
-                            for idx, stat in enumerate(plr.stats):
-                                option_text = str(stat).center(width)
-                                if plr.stats[stat] != 0:
-                                    option_text = f"{stat} ({plr.stats[stat]})".center(width)
-                                line = f"{option_text}"
-                                if idx == stat_selected:
-                                    print(f"\033[47m\033[30m{line}\033[0m")
-                                else:
-                                    print(line)
-
-                            print()
-                            print(f"{'Proficient Skills:':^{width}}")
-                            for skill in plr.prof_skills:
-                                corresponding_ability = plr.skills[skill]["ability"]
-                                line = f"{skill} : {corresponding_ability[:3].upper()}"
-                                print(f"{line:^{width}}")
-
-                            key = msvcrt.getch()
-                            if key == b'w' and stat_selected > 0:
-                                stat_selected -= 1
-                            elif key == b's' and stat_selected < len(plr.stats) - 1:
-                                stat_selected += 1
-                            elif key in {b'\r', b'\n'}:
-                                if plr.stats[plr.getSelectedStat(stat_selected)] == original_stats[plr.getSelectedStat(stat_selected)]:
-                                    num_selected = 0
-                                    while True:
-                                        clear_screen()
-                                        print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                                        print(f"{'Choose stat: ':^{width}}")
-                                        print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                                        for idx, stat_num in enumerate(temp_stats):
-                                            option_text = str(stat_num).center(width)
-                                            line = f"{option_text}"
-                                            if idx == num_selected:
-                                                print(f"\033[47m\033[30m{line}\033[0m")
-                                            else:
-                                                print(line)
-                                        key = msvcrt.getch()
-                                        if key == b'w' and num_selected > 0:
-                                            num_selected -= 1
-                                        elif key == b's' and num_selected < len(temp_stats) - 1:
-                                            num_selected += 1
-                                        elif key in {b'\r', b'\n'}:
-                                            plr.stats[plr.getSelectedStat(stat_selected)] += temp_stats[num_selected]
-                                            temp_stats.remove(temp_stats[num_selected])
-                                            break
-                                        elif key in {b'\x08', b'\1xb'}:
-                                            # Escape key to go back
-                                            break
-
-                                else:
-                                    print(f"\nYou already assigned a value to {plr.getSelectedStat(stat_selected)}.")
-                                    input("Press any key to continue...")
-                        clear_screen()
-                        print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                        print(f"{'Character Stats: ':^{width}}")
-                        print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                        print("Stats after assignment:".center(width))
-                        for stat, value in plr.stats.items():
-                            print(f"{stat}: {value}".center(width))
-                        
-                        input("Press any key to continue...")
-                        plr.updateAC()
-                        
-                    elif key == b'2':
-                        stats, points, costs = point_buy()
-                        stat_selected = 0
-                        w, s = False, False
-                        while points > 0:
+                            print(line)
+                    print()
+                    print(f"{'Points Remaining: ' + str(points):^{width}}")
+                    key = msvcrt.getch()
+                    if key == b'w' and stat_selected > 0:
+                        stat_selected -= 1
+                    elif key == b's' and stat_selected < len(plr.stats) - 1:
+                        stat_selected += 1
+                    elif key in {b'\r', b'\n'}:
+                        stat_upgrade = max(8, plr.stats[plr.getSelectedStat(stat_selected)])
+                        mod = plr.stats[plr.getSelectedStat(stat_selected)]
+                        while True:
                             clear_screen()
                             print(f"{'Point Buy Stats: ':^{width}}")
                             print(f"Assign stats...".center(width))
-                            print()
+                            print()                                
+
                             for idx, stat in enumerate(plr.stats):
                                 option_text = str(stat).center(width)
-                                if plr.stats[stat] != 0:
-                                    option_text = f"{stat} ({plr.stats[stat]})".center(width)
+                                if idx == stat_selected:
+                                    option_text = f"{stat} | {stat_upgrade}".center(width)
                                 line = f"{option_text}"
                                 if idx == stat_selected:
                                     print(f"\033[47m\033[30m{line}\033[0m")
@@ -848,62 +872,39 @@ class player:
                                     print(line)
                             print()
                             print(f"{'Points Remaining: ' + str(points):^{width}}")
+
                             key = msvcrt.getch()
-                            if key == b'w' and stat_selected > 0:
-                                stat_selected -= 1
-                            elif key == b's' and stat_selected < len(plr.stats) - 1:
-                                stat_selected += 1
-                            elif key in {b'\r', b'\n'}:
-                                stat_upgrade = max(8, plr.stats[plr.getSelectedStat(stat_selected)])
-                                mod = plr.stats[plr.getSelectedStat(stat_selected)]
-                                while True:
-                                    clear_screen()
-                                    print(f"{'Point Buy Stats: ':^{width}}")
-                                    print(f"Assign stats...".center(width))
-                                    print()                                
+                            if key == b'w' and stat_upgrade <= 14 and points >= costs.get(stat_upgrade + 1, 0):
+                                stat_upgrade += 1
+                                s = False
+                            elif key == b's' and stat_upgrade > 8:
+                                stat_upgrade -= 1
+                                s = True
+                            elif key in {b'\r', b'\n'} and stat_upgrade != plr.stats[plr.getSelectedStat(stat_selected)]:
+                                if s:
+                                    plr.stats[plr.getSelectedStat(stat_selected)] = (stat_upgrade)
 
-                                    for idx, stat in enumerate(plr.stats):
-                                        option_text = str(stat).center(width)
-                                        if idx == stat_selected:
-                                            option_text = f"{stat} | {stat_upgrade}".center(width)
-                                        line = f"{option_text}"
-                                        if idx == stat_selected:
-                                            print(f"\033[47m\033[30m{line}\033[0m")
-                                        else:
-                                            print(line)
-                                    print()
-                                    print(f"{'Points Remaining: ' + str(points):^{width}}")
+                                    if stat_upgrade in costs:
+                                        points += costs[stat_upgrade]
+                                    break
+                                elif stat_upgrade <= 14 and points >= costs.get(stat_upgrade):
+                                    plr.stats[plr.getSelectedStat(stat_selected)] = stat_upgrade + mod
 
-                                    key = msvcrt.getch()
-                                    if key == b'w' and stat_upgrade <= 14 and points >= costs.get(stat_upgrade + 1, 0):
-                                        stat_upgrade += 1
-                                        s = False
-                                    elif key == b's' and stat_upgrade > 8:
-                                        stat_upgrade -= 1
-                                        s = True
-                                    elif key in {b'\r', b'\n'} and stat_upgrade != plr.stats[plr.getSelectedStat(stat_selected)]:
-                                        if s:
-                                            plr.stats[plr.getSelectedStat(stat_selected)] = (stat_upgrade)
+                                    if stat_upgrade in costs:
+                                        points -= costs[stat_upgrade]
+                                    break
+            clear_screen()
+            print(f"{'+' + ('=' * (width - 2)) + '+'}")
+            print(f"{'Character Stats: ':^{width}}")
+            print(f"{'+' + ('=' * (width - 2)) + '+'}")
+            print("Stats after assignment:".center(width))
+            for stat, value in plr.stats.items():
+                print(f"{stat}: {value}".center(width))
+            
+            input("Press any key to continue...")
+            plr.updateAC()
+            return plr
 
-                                            if stat_upgrade in costs:
-                                                points += costs[stat_upgrade]
-                                            break
-                                        elif stat_upgrade <= 14 and points >= costs.get(stat_upgrade):
-                                            plr.stats[plr.getSelectedStat(stat_selected)] = stat_upgrade + mod
-
-                                            if stat_upgrade in costs:
-                                                points -= costs[stat_upgrade]
-                                            break
-                        clear_screen()
-                        print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                        print(f"{'Character Stats: ':^{width}}")
-                        print(f"{'+' + ('=' * (width - 2)) + '+'}")
-                        print("Stats after assignment:".center(width))
-                        for stat, value in plr.stats.items():
-                            print(f"{stat}: {value}".center(width))
-                        
-                        input("Press any key to continue...")
-                        plr.updateAC()
 
     def remove_equipment(self, item): 
         self.equipment.remove(item)

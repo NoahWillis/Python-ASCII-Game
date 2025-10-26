@@ -267,3 +267,194 @@ def load_maps(folder="worldSave"):
         enemy_positions = data.get("enemies", [])
         maps[coords] = (map_obj, px, py, enemy_positions)
     return maps
+
+
+# ---------------------- Fast binary save/load (RLE + zlib) ----------------------
+import os, struct, zlib, tempfile, threading
+
+
+def _build_tile_id_map():
+    """Build mapping from Tile.symbol -> small integer id and reverse id -> Tile instance.
+    This is best-effort: inspects the `tile` module for Tile instances.
+    """
+    try:
+        import tile as tile_module
+    except Exception:
+        return {}, {}
+    tile_to_id = {}
+    id_to_tile = {}
+    next_id = 1
+    from tile import Tile
+    for name, val in vars(tile_module).items():
+        if isinstance(val, Tile):
+            sym = val.symbol
+            if sym not in tile_to_id:
+                tile_to_id[sym] = next_id
+                id_to_tile[next_id] = val
+                next_id += 1
+    return tile_to_id, id_to_tile
+
+
+def _ints_to_rle_bytes(ints):
+    """Encode sequence of ints using simple RLE into bytes using struct '<HI' for (value,uint16, count,uint32).
+    """
+    if not ints:
+        return b""
+    out = bytearray()
+    last = ints[0]
+    count = 1
+    for v in ints[1:]:
+        if v == last:
+            count += 1
+            if count >= 0xFFFFFFFF:
+                out += struct.pack('<HI', last, count)
+                count = 0
+        else:
+            out += struct.pack('<HI', last, count)
+            last = v
+            count = 1
+    if count:
+        out += struct.pack('<HI', last, count)
+    return bytes(out)
+
+
+def _rle_bytes_to_ints(data):
+    out = []
+    off = 0
+    L = len(data)
+    while off + 6 <= L:
+        val, cnt = struct.unpack_from('<HI', data, off)
+        out.extend([val] * cnt)
+        off += 6
+    return out
+
+
+def save_world_fast(maps, filename=None, folder='worldSave', compress_level=1, async_write=True, atomic=True):
+    """
+    Fast binary save of `maps` (dict mapping coords -> (Map, px, py[, enemies])).
+    Writes a single binary file (world_fast.bin) by default.
+    - compress_level: zlib compression level (1..9)
+    - async_write: run write in background thread and return Thread object
+    - atomic: write to temp file and os.replace for atomic update
+    Returns the Thread object if async_write True, else None.
+    """
+    folder_path = os.path.join(os.path.dirname(__file__), '..', folder)
+    os.makedirs(folder_path, exist_ok=True)
+    if filename is None:
+        filename = os.path.join(folder_path, 'world_fast.bin')
+    else:
+        filename = os.path.join(folder_path, filename)
+
+    tile_to_id, _ = _build_tile_id_map()
+
+    def _worker():
+        parts = []
+        for coords, map_tuple in maps.items():
+            if len(map_tuple) == 4:
+                map_obj, px, py, enemies = map_tuple
+            else:
+                map_obj, px, py = map_tuple
+                enemies = []
+            # flatten to ids
+            ids = []
+            for row in map_obj.map_data:
+                for tile in row:
+                    ids.append(tile_to_id.get(tile.symbol, 0))
+            rle = _ints_to_rle_bytes(ids)
+            comp = zlib.compress(rle, level=compress_level)
+            header = struct.pack('<iiHHiiI', coords[0], coords[1], map_obj.width, map_obj.height, px, py, len(comp))
+            parts.append((header, comp))
+
+        # write file
+        if atomic:
+            fd, tmp = tempfile.mkstemp(prefix='world_fast_', dir=os.path.dirname(filename))
+            try:
+                with os.fdopen(fd, 'wb') as f:
+                    f.write(b'WORLDFST')
+                    f.write(b'\x01' + b'\x00' * 7)
+                    f.write(struct.pack('<I', len(parts)))
+                    for header, comp in parts:
+                        f.write(header)
+                        f.write(comp)
+                os.replace(tmp, filename)
+            finally:
+                if os.path.exists(tmp):
+                    try:
+                        os.remove(tmp)
+                    except Exception:
+                        pass
+        else:
+            with open(filename, 'wb') as f:
+                f.write(b'WORLDFST')
+                f.write(b'\x01' + b'\x00' * 7)
+                f.write(struct.pack('<I', len(parts)))
+                for header, comp in parts:
+                    f.write(header)
+                    f.write(comp)
+
+    if async_write:
+        t = threading.Thread(target=_worker, daemon=True)
+        t.start()
+        return t
+    else:
+        _worker()
+        return None
+
+
+def load_world_fast(path=None, folder='worldSave'):
+    """
+    Load world saved by save_world_fast. Returns maps dict in the same shape as save.
+    """
+    if path is None:
+        folder_path = os.path.join(os.path.dirname(__file__), '..', folder)
+        path = os.path.join(folder_path, 'world_fast.bin')
+    if not os.path.exists(path):
+        return {}
+
+    tile_to_id, id_to_tile = _build_tile_id_map()
+    # invert tile_to_id -> id -> Tile instance by symbol mapping
+    id_to_tile_obj = {v: id_to_tile.get(v) for v in id_to_tile}
+
+    maps = {}
+    with open(path, 'rb') as f:
+        magic = f.read(8)
+        if magic != b'WORLDFST':
+            raise ValueError('Not a world_fast file')
+        _ = f.read(8)
+        count, = struct.unpack('<I', f.read(4))
+        for _ in range(count):
+            coords_x, coords_y, width, height, px, py, comp_len = struct.unpack('<iiHHiiI', f.read(24))
+            comp = f.read(comp_len)
+            rle = zlib.decompress(comp)
+            ids = _rle_bytes_to_ints(rle)
+            # build map object
+            from map import Map
+            import tile as tile_module
+            # try to reconstruct using existing Tile instances by matching tile_to_id
+            symbol_map = {}
+            for name, val in vars(tile_module).items():
+                if hasattr(val, 'symbol'):
+                    symbol_map[val.symbol] = val
+
+            map_obj = Map(width, height)
+            data = []
+            idx = 0
+            for y in range(height):
+                row = []
+                for x in range(width):
+                    tid = ids[idx] if idx < len(ids) else 0
+                    idx += 1
+                    tile_inst = id_to_tile_obj.get(tid)
+                    if tile_inst is None:
+                        # fallback: try to find by matching tile_to_id
+                        found = None
+                        for sym, id_ in tile_to_id.items():
+                            if id_ == tid:
+                                found = symbol_map.get(sym)
+                                break
+                        tile_inst = found if found is not None else tile_module.plains
+                    row.append(tile_inst)
+                data.append(row)
+            map_obj.map_data = data
+            maps[(coords_x, coords_y)] = (map_obj, px, py, [])
+    return maps
