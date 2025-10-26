@@ -1,17 +1,17 @@
-Name: M
-Class: Bard
+Name: Unknown
+Class: Barbarian
 Race: Elf
 Level: 1
-Hit Points: 8
-Mana Points: 6
+Hit Points: 12
+Mana Points: 0
 Armor Class: 6
 Stats: strength=0, dexterity=2, constitution=0, intelligence=0, wisdom=0, charisma=0
-Skills: Stealth|dexterity|Hiding and sneaking.|0, Arcana|intelligence|Knowledge of magic and lore.|0, Religion|intelligence|Knowledge of deities and religious practices.|0, History|intelligence|Knowledge of past events.|0, Investigation|intelligence|Finding hidden objects and clues.|0, Insight|wisdom|Understanding motives and emotions.|0, Medicine|wisdom|Diagnosing and treating injuries.|0, Perception|wisdom|Noticing details and changes in the environment.|0, Persuasion|charisma|Influencing others through speech.|1, Deception|charisma|Lying and misleading others.|0, Intimidation|charisma|Forcing others to act through threats.|0
-Prof Skills: Performance, Persuasion
+Skills: Athletics|strength|Climbing, jumping, and swimming.|1, Acrobatics|dexterity|Balancing, tumbling, and avoiding attacks.|0, Stealth|dexterity|Hiding and sneaking.|0, Arcana|intelligence|Knowledge of magic and lore.|0, Religion|intelligence|Knowledge of deities and religious practices.|0, History|intelligence|Knowledge of past events.|0, Investigation|intelligence|Finding hidden objects and clues.|0, Insight|wisdom|Understanding motives and emotions.|0, Medicine|wisdom|Diagnosing and treating injuries.|0, Nature|wisdom|Knowledge of plants, animals, and the environment.|0, Perception|wisdom|Noticing details and changes in the environment.|0, Survival|wisdom|Tracking, hunting, and foraging.|1, Performance|charisma|Acting, singing, and entertaining.|0, Persuasion|charisma|Influencing others through speech.|0, Deception|charisma|Lying and misleading others.|0, Intimidation|charisma|Forcing others to act through threats.|0
+Prof Skills: Athletics, Survival
 Languages: Common, Elvish
-Inventory: Lute|unique|1|1|||None, Entertainer's Pack|unique|1|1|||None, Health Potion|consumable|1|3|||None, Food Ration|consumable|1|5|||None, Water Flask|consumable|1|2|||None, Torch|tool|1|1|offhand||None, Copper Coin|currency|50|9999|||None, Silver Coin|currency|20|9999|||None, Gold Coin|currency|10|9999|||None
-Equipment: Rapier|weapon|1|1|main hand||0
-Equipped Slots: head=None, torso=None, back=None, waist=None, legs=None, feet=None, offhand=None, main hand=Rapier|weapon|1|1|main hand||0
-Player X: 17
-Player Y: 1
+Inventory: Explorer's Pack|unique|1|1|||None, Health Potion|consumable|1|3|||None, Food Ration|consumable|1|5|||None, Water Flask|consumable|1|2|||None, Torch|tool|1|1|offhand||None, Copper Coin|currency|50|9999|||None, Silver Coin|currency|20|9999|||None, Gold Coin|currency|10|9999|||None
+Equipment: Greataxe|weapon|1|1|main hand||0, Handaxe|weapon|1|1|offhand||0
+Equipped Slots: head=None, torso=None, back=None, waist=None, legs=None, feet=None, offhand=Handaxe|weapon|1|1|offhand||0, main hand=Greataxe|weapon|1|1|main hand||0
+Player X: 1132
+Player Y: 1380
 Current Coords: (0, 0)

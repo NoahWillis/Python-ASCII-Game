@@ -1,5 +1,5 @@
 from random import randint, choice, random
-from tile import Tile, plains, forest, pines, mountain, water, village, cave, dungeon, ruins, city, desert, snow, lava, ice, swamp, bridge, road, portal, trap, treasure, shrine, ruined_wall, dense_forest, tall_grass, sand_dune, crystal, grave, magic_circle, waterfall, mushroom_patch, campfire, castle, obelisk, fog, ocean
+from tile import Tile, plains, forest, pines, mountain, water, village, cave, dungeon, ruins, city, desert, snow, beach, lava, ice, swamp, bridge, road, portal, trap, treasure, shrine, ruined_wall, dense_forest, tall_grass, sand_dune, crystal, grave, magic_circle, waterfall, mushroom_patch, campfire, castle, obelisk, fog, ocean
 from tile import valley, exit_tile
 from tile import ANSI_WHITE
 import os
@@ -11,62 +11,294 @@ term_height = size.lines
 LAND_MASSES = {plains, snow, desert}
 LAND_TILES = {plains, forest, pines, desert, snow, tall_grass, sand_dune, dense_forest}
 
+
 class Map:
     def __init__(self, width: int, height: int) -> None:
         self.width = width
         self.height = height
-
         self.area = width * height
+        self.landmasses = []  # Store landmass info for player spawning
+        self.LAND_MASS_SIZE_MAX = self.width * self.height // 4
+        self.LAND_MASS_SIZE_MIN = self.width * self.height // 8
 
-        # Example for each patch:
+
+        # Initialize map with ocean
         self.map_data: list[list[Tile]]
         self.generate_map()
 
-
-
-        # Generate land masses
-        self.generate_patch(plains, randint(1, 3), width//2, self.area//2, True)
-
-        progress_bar(0, self.width // 10)
-        for _ in range(width // 25):
-            self.generate_patch(water, randint(0, 5), 10, 60)
-            self.generate_patch(desert, randint(0, 2), 10, 120)
-            self.generate_patch(snow, randint(0, 2), 10, 120)
-            self.generate_patch(forest, randint(0, 4), 13, 120)
-            self.generate_patch(pines, randint(0, 4), 2, 120)
-            self.generate_patch(village, randint(0, 2), 4, 7)
-            self.generate_patch(cave, randint(0, 5), 1, 1)
-            self.generate_patch(dungeon, randint(0, 1), 1, 1)
-            self.generate_patch(ruins, randint(0, 3), 1, 1)
-            self.generate_patch(city, randint(0, 1), 10, 15)
-            self.generate_patch(lava, randint(0, 2), 3, 8)
-            self.generate_patch(ice, randint(0, 2), 3, 8)
-            self.generate_patch(swamp, randint(0, 2), 4, 10)
-            self.generate_patch(bridge, randint(0, 1), 2, 3)
-            self.generate_patch(road, randint(0, 3), 4, 10)
-            self.generate_patch(portal, randint(0, 1), 1, 1)
-            self.generate_patch(trap, randint(0, 2), 1, 2)
-            self.generate_patch(treasure, randint(0, 1), 1, 1)
-            self.generate_patch(shrine, randint(0, 1), 1, 1)
-            self.generate_patch(ruined_wall, randint(0, 2), 3, 9)
-            self.generate_patch(dense_forest, randint(0, 2), 8, 50)
-            self.generate_patch(tall_grass, randint(0, 2), 8, 50)
-            self.generate_patch(sand_dune, randint(0, 2), 8, 70)
-            self.generate_patch(crystal, randint(0, 2), 2, 6)
-            self.generate_patch(grave, randint(0, 2), 1, 2)
-            self.generate_patch(magic_circle, randint(0, 1), 1, 1)
-            self.generate_patch(waterfall, randint(0, 1), 2, 6)
-            self.generate_patch(mushroom_patch, randint(0, 2), 2, 6)
-            self.generate_patch(campfire, randint(0, 2), 1, 1)
-            self.generate_patch(castle, randint(0, 2), 1, 1)
-            self.generate_patch(obelisk, randint(0, 2), 1, 1)
-            self.generate_patch(fog, randint(0, 2), 10, 150)
-            self.generate_valleys(randint(0, 3))
-
-            progress_bar(_+1, width // 10)
+        print("Generating landmasses...")
+        
+        # Generate 1-3 random landmasses
+        num_landmasses = randint(1, 3)
+        print(f"Creating {num_landmasses} landmass(es)...")
+        
+        for i in range(num_landmasses):
+            print(f"Generating landmass {i+1}/{num_landmasses}...")
+            self.generate_landmass()
+        
+        # Add some additional features to landmasses
+        print("Adding features to landmasses...")
+        self.add_landmass_features()
+        
+        print("Map generation completed successfully!")
 
     def generate_map(self) -> None:
         self.map_data = [[ocean for _ in range(self.width)] for _ in range(self.height)]
+
+    def generate_landmass(self):
+        """Generate a single landmass with random biome and beaches"""
+        # Choose random biome: plains, desert, or snow
+        biomes = [plains, desert, snow]
+        biome = choice(biomes)
+        
+        # Calculate landmass size based on world size
+        min_size = min(200, self.LAND_MASS_SIZE_MIN)
+        max_size = min(800, self.LAND_MASS_SIZE_MAX)
+        
+        landmass_width = randint(min_size, max_size)
+        landmass_height = randint(min_size, max_size)
+        
+        # Choose random location with padding from edges
+        padding = 50
+        center_x = randint(padding + landmass_width//2, self.width - padding - landmass_width//2)
+        center_y = randint(padding + landmass_height//2, self.height - padding - landmass_height//2)
+        
+        # Generate irregular landmass shape using organic growth
+        landmass_tiles = set()
+        self.grow_landmass_organic(center_x, center_y, landmass_width, landmass_height, landmass_tiles)
+        
+        # Place the base biome tiles
+        for x, y in landmass_tiles:
+            if 0 <= x < self.width and 0 <= y < self.height:
+                self.map_data[y][x] = biome
+        
+        # Add beaches around the landmass (for plains and desert only)
+        if biome in [plains, desert]:
+            self.add_beaches_to_landmass(landmass_tiles)
+        
+        # Store landmass info for spawning
+        landmass_info = {
+            'center': (center_x, center_y),
+            'tiles': landmass_tiles,
+            'biome': biome
+        }
+        self.landmasses.append(landmass_info)
+        
+        print(f"Generated {biome.symbol.strip() if hasattr(biome, 'symbol') else 'unknown'} landmass at ({center_x}, {center_y})")
+
+    def grow_landmass_organic(self, center_x, center_y, target_width, target_height, landmass_tiles):
+        """Grow landmass organically from center point"""
+        # Start with center point
+        to_process = [(center_x, center_y)]
+        landmass_tiles.add((center_x, center_y))
+        
+        # Target number of tiles based on ellipse area
+        target_area = int((target_width * target_height * 3.14159) / 6)  # Roughly elliptical
+        
+        while to_process and len(landmass_tiles) < target_area:
+            current_batch = to_process[:10]  # Process in small batches
+            to_process = to_process[10:]
+            
+            for x, y in current_batch:
+                # Check each direction
+                for dx, dy in [(0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)]:
+                    new_x, new_y = x + dx, y + dy
+                    
+                    if (new_x, new_y) in landmass_tiles:
+                        continue
+                    
+                    # Calculate distance from center
+                    dist_x = abs(new_x - center_x)
+                    dist_y = abs(new_y - center_y)
+                    
+                    # Use elliptical probability - higher chance near center
+                    ellipse_factor = (dist_x / (target_width / 2)) ** 2 + (dist_y / (target_height / 2)) ** 2
+                    
+                    if ellipse_factor <= 1.0:
+                        # Higher probability near center, random factor for organic shape
+                        probability = max(0.1, 0.9 - ellipse_factor * 0.7) * (0.6 + random() * 0.4)
+                        
+                        if random() < probability:
+                            landmass_tiles.add((new_x, new_y))
+                            to_process.append((new_x, new_y))
+
+    def add_beaches_to_landmass(self, landmass_tiles):
+        """Add beach tiles around the edge of a landmass"""
+        beach_tiles = set()
+        
+        for x, y in landmass_tiles:
+            # Check adjacent tiles
+            for dx, dy in [(0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)]:
+                adj_x, adj_y = x + dx, y + dy
+                
+                # If adjacent tile is ocean and not already part of landmass
+                if (0 <= adj_x < self.width and 0 <= adj_y < self.height and 
+                    (adj_x, adj_y) not in landmass_tiles and 
+                    self.map_data[adj_y][adj_x] == ocean):
+                    
+                    # 70% chance to place beach
+                    if random() < 0.7:
+                        beach_tiles.add((adj_x, adj_y))
+        
+        # Place beach tiles
+        for x, y in beach_tiles:
+            self.map_data[y][x] = beach
+
+    def add_landmass_features(self):
+        """Add features to existing landmasses"""
+        for landmass in self.landmasses:
+            biome = landmass['biome']
+            tiles = landmass['tiles']
+            
+            # Convert tiles to list for random selection
+            tile_list = list(tiles)
+            
+            if len(tile_list) < 10:
+                continue  # Skip very small landmasses
+            
+            # Add biome-specific features
+            if biome == plains:
+                self.add_plains_features(tile_list)
+            elif biome == desert:
+                self.add_desert_features(tile_list)
+            elif biome == snow:
+                self.add_snow_features(tile_list)
+
+    def add_plains_features(self, tile_list):
+        """Add plains-specific features"""
+        num_features = len(tile_list) // 100  # Roughly 1 feature per 100 tiles
+        
+        for _ in range(max(1, num_features)):
+            if not tile_list:
+                break
+            x, y = choice(tile_list)
+            
+            # Random feature for plains
+            feature = choice([forest, village, tall_grass, ruins, cave])
+            
+            if 0 <= x < self.width and 0 <= y < self.height:
+                self.map_data[y][x] = feature
+
+    def add_desert_features(self, tile_list):
+        """Add desert-specific features"""
+        num_features = len(tile_list) // 150  # Fewer features in desert
+        
+        for _ in range(max(1, num_features)):
+            if not tile_list:
+                break
+            x, y = choice(tile_list)
+            
+            # Random feature for desert
+            feature = choice([sand_dune, ruins, cave, obelisk, treasure])
+            
+            if 0 <= x < self.width and 0 <= y < self.height:
+                self.map_data[y][x] = feature
+
+    def add_snow_features(self, tile_list):
+        """Add snow-specific features"""
+        num_features = len(tile_list) // 120
+        
+        for _ in range(max(1, num_features)):
+            if not tile_list:
+                break
+            x, y = choice(tile_list)
+            
+            # Random feature for snow
+            feature = choice([ice, pines, cave, crystal, shrine])
+            
+            if 0 <= x < self.width and 0 <= y < self.height:
+                self.map_data[y][x] = feature
+
+    def find_landmass_spawn(self):
+        """Find a spawn point on one of the generated landmasses"""
+        if not self.landmasses:
+            print("No landmasses found! Using fallback spawn.")
+            return self.width // 2, self.height // 2
+        
+        # Choose a random landmass
+        chosen_landmass = choice(self.landmasses)
+        landmass_tiles = list(chosen_landmass['tiles'])
+        
+        if not landmass_tiles:
+            print("Chosen landmass has no tiles! Using fallback spawn.")
+            return self.width // 2, self.height // 2
+        
+        # Try to find a good spawn point (avoid features if possible)
+        suitable_tiles = []
+        basic_biomes = [plains, desert, snow]  # Base biome tiles only
+        
+        for x, y in landmass_tiles:
+            if (0 <= x < self.width and 0 <= y < self.height and 
+                self.map_data[y][x] in basic_biomes):
+                suitable_tiles.append((x, y))
+        
+        if suitable_tiles:
+            spawn_x, spawn_y = choice(suitable_tiles)
+            biome_name = "plains" if chosen_landmass['biome'] == plains else \
+                        "desert" if chosen_landmass['biome'] == desert else "snow"
+            print(f"Spawning player on {biome_name} landmass at ({spawn_x}, {spawn_y})")
+            return spawn_x, spawn_y
+        else:
+            # Fallback to any tile in the landmass
+            spawn_x, spawn_y = choice(landmass_tiles)
+            print(f"Spawning player on landmass at ({spawn_x}, {spawn_y})")
+            return spawn_x, spawn_y
+
+    def find_other_landmass(self, player_x: int, player_y: int, min_distance: int = 50):
+        """
+        Find a spawn point on a landmass different from the one the player is currently on.
+        If the player's coordinate is not on any known landmass, pick a landmass at least
+        `min_distance` away from the player's coords (if possible).
+        Returns (x, y).
+        """
+        if not self.landmasses:
+            print("No landmasses found! Using fallback spawn.")
+            return self.width // 2, self.height // 2
+
+        # Determine which landmass the player is on (if any)
+        player_land_idx = None
+        for idx, lm in enumerate(self.landmasses):
+            if (player_x, player_y) in lm['tiles']:
+                player_land_idx = idx
+                break
+
+        # Collect candidate landmasses excluding the player's current one
+        candidates = []
+        for idx, lm in enumerate(self.landmasses):
+            if idx == player_land_idx:
+                continue
+            # compute distance to player's position (use center)
+            cx, cy = lm['center']
+            dx = cx - player_x
+            dy = cy - player_y
+            dist2 = dx*dx + dy*dy
+            if dist2 >= (min_distance * min_distance):
+                candidates.append(lm)
+
+        # If no candidates meet the distance requirement, relax and include all non-player landmasses
+        if not candidates:
+            candidates = [lm for i, lm in enumerate(self.landmasses) if i != player_land_idx]
+
+        if not candidates:
+            # No other landmasses available
+            print("No other landmasses available; falling back to find_landmass_spawn().")
+            return self.find_landmass_spawn()
+
+        chosen_landmass = choice(candidates)
+        landmass_tiles = list(chosen_landmass['tiles'])
+
+        # Prefer base-biome tiles for spawn
+        basic_biomes = [plains, desert, snow]
+        suitable_tiles = [ (x,y) for x,y in landmass_tiles if 0 <= x < self.width and 0 <= y < self.height and self.map_data[y][x] in basic_biomes ]
+        if suitable_tiles:
+            spawn_x, spawn_y = choice(suitable_tiles)
+            print(f"Spawning on different landmass at ({spawn_x}, {spawn_y})")
+            return spawn_x, spawn_y
+
+        # fallback to any tile in chosen landmass
+        spawn_x, spawn_y = choice(landmass_tiles)
+        print(f"Spawning on different landmass at ({spawn_x}, {spawn_y})")
+        return spawn_x, spawn_y
 
     def generate_patch(
             self,
@@ -374,7 +606,6 @@ def move_and_redraw(game_map, px, py):
 # Example usage:
 if __name__ == "__main__":
     game_map = Map(4000, 4000)
-    player_x, player_y = game_map.width // 2, game_map.height // 2
-    import os
+    player_x, player_y = game_map.find_landmass_spawn();
     os.system('cls' if os.name == 'nt' else 'clear')
     move_and_redraw(game_map, player_x, player_y)

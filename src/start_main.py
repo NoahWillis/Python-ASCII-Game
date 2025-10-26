@@ -306,88 +306,35 @@ def start_game(character, loaded_maps):
         character.char_data = char_data
     # Determine starting map coordinates
     if loaded_maps and char_data and "Current Coords" in char_data and char_data["Current Coords"] in loaded_maps:
+        maps = loaded_maps
         current_coords = char_data["Current Coords"]
-        map_tuple = loaded_maps[current_coords]
-        game_map = map_tuple[0]
-        player_x = char_data["Player X"] if "Player X" in char_data else game_map.width // 2
-        player_y = char_data["Player Y"] if "Player Y" in char_data else game_map.height // 2
-        maps = loaded_maps
-        # Restore enemy positions if present
-        if len(map_tuple) > 3:
-            enemy_positions = map_tuple[3]
-            # Clear all enemy tiles
-            enemy_tile_map = {
-                "Skeleton": enemy_skeleton,
-                "Bandit": enemy_bandit,
-                "Wolf": enemy_wolf,
-                "Zombie": enemy_zombie,
-                "Bandit Leader": enemy_bandit_leader,
-                "Spider": enemy_spider,
-                "Slime": enemy_slime,
-                "Bandit Archer": enemy_bandit_archer,
-                "Witch": enemy_witch,
-                "Minotaur": enemy_minotaur
-            }
-            for ex, ey, etype in enemy_positions:
-                if 0 <= ex < game_map.width and 0 <= ey < game_map.height and etype in enemy_tile_map:
-                    game_map.map_data[ey][ex] = enemy_tile_map[etype]
-    elif loaded_maps and (0, 0) in loaded_maps:
-        current_coords = (0, 0)
-        map_tuple = loaded_maps[(0, 0)]
-        game_map = map_tuple[0]
-        player_x, player_y = map_tuple[1], map_tuple[2]
-        maps = loaded_maps
-        # Restore enemy positions if present
-        if len(map_tuple) > 3:
-            enemy_positions = map_tuple[3]
-            for y in range(game_map.height):
-                for x in range(game_map.width):
-                    if game_map.map_data[y][x].symbol in [enemy_skeleton.symbol, enemy_bandit.symbol, enemy_wolf.symbol, enemy_zombie.symbol, enemy_bandit_leader.symbol, enemy_spider.symbol, enemy_slime.symbol, enemy_bandit_archer.symbol, enemy_witch.symbol, enemy_minotaur.symbol]:
-                        game_map.map_data[y][x] = plains
-            enemy_tile_map = {
-                "Skeleton": enemy_skeleton,
-                "Bandit": enemy_bandit,
-                "Wolf": enemy_wolf,
-                "Zombie": enemy_zombie,
-                "Bandit Leader": enemy_bandit_leader,
-                "Spider": enemy_spider,
-                "Slime": enemy_slime,
-                "Bandit Archer": enemy_bandit_archer,
-                "Witch": enemy_witch,
-                "Minotaur": enemy_minotaur
-            }
-            for ex, ey, etype in enemy_positions:
-                if 0 <= ex < game_map.width and 0 <= ey < game_map.height and etype in enemy_tile_map:
-                    game_map.map_data[ey][ex] = enemy_tile_map[etype]
+        game_map, player_x, player_y = maps[current_coords][:3]
     else:
-        game_map = Map(term_width, term_height)
+        game_map = Map(4000, 4000)
 
-        if character is not None:
-            player_x = 0 
-            player_y = 0
-        else:
-            player_x, player_y = term_width // 2, term_height // 2
+        player_x, player_y = game_map.find_landmass_spawn()
         maps = {}
         current_coords = (0, 0)
         maps[current_coords] = (game_map, player_x, player_y)
 
-    save_game(character, current_coords, maps, player_x, player_y, game_map)
     clear_screen()
     game_map.display_map()
     draw_player(player_x, player_y)
     draw_enemies(game_map)
 
     while True:
+        # Movement input
         key = msvcrt.getch()
-        dx, dy = 0, 0
-        if key == b'w':
-            dy = -1
-        elif key == b's':
-            dy = 1
-        elif key == b'a':
-            dx = -1
-        elif key == b'd':
-            dx = 1
+        if key == b'w' and player_y > 0:
+            player_y -= 1
+        elif key == b's' and player_y < game_map.height - 1:
+            player_y += 1
+        elif key == b'a' and player_x > 0:
+            player_x -= 1
+        elif key == b'd' and player_x < game_map.width - 1:
+            player_x += 1
+        elif key == b'q':
+            break
         elif key == b'q':
             # Quit the game
             clear_screen()
@@ -396,18 +343,12 @@ def start_game(character, loaded_maps):
             quit()
         elif key == b'i':
             open_inventory(character, width, height)
-            save_game(character, current_coords, maps, player_x, player_y, game_map)
-            for y in range(game_map.height):
-                print(''.join([tile.symbol for tile in game_map.map_data[y]]))
-            draw_player(player_x, player_y)
-            draw_enemies(game_map)
         elif key.lower() == b'p':
             pass  # Pause functionality can be added later
         elif key in {b'\r', b'\n'}:
             current_tile = game_map.map_data[player_y][player_x]
             if current_tile.symbol.strip() in {cave.symbol.strip(), dungeon.symbol.strip(), ruins.symbol.strip()}:
                 clear_screen()
-                save_game(character, current_coords, maps, player_x, player_y, game_map)
                 if current_tile.symbol.strip() == cave.symbol.strip():
                     area_type = 'cave'
                 elif current_tile.symbol.strip() == dungeon.symbol.strip():
@@ -416,183 +357,32 @@ def start_game(character, loaded_maps):
                     area_type = 'ruins'
                 if area_type == 'cave':
                     enter_cave(maps, current_coords, player_x, player_y, character)
+                    
+        half_w = term_width // 2
+        half_h = term_height // 2
+        min_x = max(0, player_x - half_w)
+        max_x = min(game_map.width, player_x + half_w)
+        min_y = max(0, player_y - half_h)
+        max_y = min(game_map.height, player_y + half_h)
+
+        # Move cursor to top-left and draw only the visible area (viewport)
+        # Use viewport-relative coordinates to draw the player so '@' appears inside the viewport
+        print("\033[H", end='')  # ANSI: move cursor to home (1;1)
+        for y in range(min_y, max_y):
+            row_tiles = [game_map.map_data[y][x].symbol for x in range(min_x, max_x)]
+            print("".join(row_tiles))
+
+        # Calculate player position relative to viewport
+        rel_x = player_x - min_x
+        rel_y = player_y - min_y
+        # Only draw player if within the viewport bounds
+        if 0 <= rel_x < (max_x - min_x) and 0 <= rel_y < (max_y - min_y):
+            # Move cursor to the player's position within the viewport and draw '@'
+            print(f"\033[{rel_y+1};{rel_x+1}H{ANSI_RED}@{ANSI_RESET}", end='', flush=True)
 
 
-        new_x = player_x + dx
-        new_y = player_y + dy
 
-        # Check for edge and switch map
-        at_left_edge = new_x < 0
-        at_right_edge = new_x >= game_map.width
-        at_top_edge = new_y < 0
-        at_bottom_edge = new_y >= game_map.height
 
-        if at_left_edge:
-            next_coords = (current_coords[0] - 1, current_coords[1])
-            maps[current_coords] = (game_map, player_x, player_y, get_enemy_positions(game_map))
-            if next_coords in maps:
-                map_tuple = maps[next_coords]
-                game_map = map_tuple[0]
-                player_x = map_tuple[1]
-                player_y = map_tuple[2]
-                # Restore enemy positions if present
-                if len(map_tuple) > 3:
-                    enemy_positions = map_tuple[3]
-                    for y in range(game_map.height):
-                        for x in range(game_map.width):
-                            if game_map.map_data[y][x].symbol in [enemy_skeleton.symbol, enemy_bandit.symbol, enemy_wolf.symbol, enemy_zombie.symbol, enemy_bandit_leader.symbol, enemy_spider.symbol, enemy_slime.symbol, enemy_bandit_archer.symbol, enemy_witch.symbol, enemy_minotaur.symbol]:
-                                game_map.map_data[y][x] = plains
-                    enemy_tile_map = {
-                        "Skeleton": enemy_skeleton,
-                        "Bandit": enemy_bandit,
-                        "Wolf": enemy_wolf,
-                        "Zombie": enemy_zombie,
-                        "Bandit Leader": enemy_bandit_leader,
-                        "Spider": enemy_spider,
-                        "Slime": enemy_slime,
-                        "Bandit Archer": enemy_bandit_archer,
-                        "Witch": enemy_witch,
-                        "Minotaur": enemy_minotaur
-                    }
-                    for ex, ey, etype in enemy_positions:
-                        if 0 <= ex < game_map.width and 0 <= ey < game_map.height and etype in enemy_tile_map:
-                            game_map.map_data[ey][ex] = enemy_tile_map[etype]
-            else:
-                game_map = Map(game_map.width, game_map.height)
-                player_x = game_map.width - 1
-            current_coords = next_coords
-            clear_screen()
-            for y in range(game_map.height):
-                print(''.join([tile.symbol for tile in game_map.map_data[y]]))
-            draw_player(player_x, player_y)
-            draw_enemies(game_map)
-            continue
-        elif at_right_edge:
-            next_coords = (current_coords[0] + 1, current_coords[1])
-            maps[current_coords] = (game_map, player_x, player_y, get_enemy_positions(game_map))
-            if next_coords in maps:
-                map_tuple = maps[next_coords]
-                game_map = map_tuple[0]
-                player_x = map_tuple[1]
-                player_y = map_tuple[2]
-                if len(map_tuple) > 3:
-                    enemy_positions = map_tuple[3]
-                    for y in range(game_map.height):
-                        for x in range(game_map.width):
-                            if game_map.map_data[y][x].symbol in [enemy_skeleton.symbol, enemy_bandit.symbol, enemy_wolf.symbol, enemy_zombie.symbol, enemy_bandit_leader.symbol, enemy_spider.symbol, enemy_slime.symbol, enemy_bandit_archer.symbol, enemy_witch.symbol, enemy_minotaur.symbol]:
-                                game_map.map_data[y][x] = plains
-                    enemy_tile_map = {
-                        "Skeleton": enemy_skeleton,
-                        "Bandit": enemy_bandit,
-                        "Wolf": enemy_wolf,
-                        "Zombie": enemy_zombie,
-                        "Bandit Leader": enemy_bandit_leader,
-                        "Spider": enemy_spider,
-                        "Slime": enemy_slime,
-                        "Bandit Archer": enemy_bandit_archer,
-                        "Witch": enemy_witch,
-                        "Minotaur": enemy_minotaur
-                    }
-                    for ex, ey, etype in enemy_positions:
-                        if 0 <= ex < game_map.width and 0 <= ey < game_map.height and etype in enemy_tile_map:
-                            game_map.map_data[ey][ex] = enemy_tile_map[etype]
-            else:
-                game_map = Map(game_map.width, game_map.height)
-                player_x = 0
-            current_coords = next_coords
-            clear_screen()
-            for y in range(game_map.height):
-                print(''.join([tile.symbol for tile in game_map.map_data[y]]))
-            draw_player(player_x, player_y)
-            draw_enemies(game_map)
-            continue
-        elif at_top_edge:
-            next_coords = (current_coords[0], current_coords[1] - 1)
-            maps[current_coords] = (game_map, player_x, player_y, get_enemy_positions(game_map))
-            if next_coords in maps:
-                map_tuple = maps[next_coords]
-                game_map = map_tuple[0]
-                player_y = game_map.height - 1
-                player_x = map_tuple[1]
-                if len(map_tuple) > 3:
-                    enemy_positions = map_tuple[3]
-                    for y in range(game_map.height):
-                        for x in range(game_map.width):
-                            if game_map.map_data[y][x].symbol in [enemy_skeleton.symbol, enemy_bandit.symbol, enemy_wolf.symbol, enemy_zombie.symbol, enemy_bandit_leader.symbol, enemy_spider.symbol, enemy_slime.symbol, enemy_bandit_archer.symbol, enemy_witch.symbol, enemy_minotaur.symbol]:
-                                game_map.map_data[y][x] = plains
-                    enemy_tile_map = {
-                        "Skeleton": enemy_skeleton,
-                        "Bandit": enemy_bandit,
-                        "Wolf": enemy_wolf,
-                        "Zombie": enemy_zombie,
-                        "Bandit Leader": enemy_bandit_leader,
-                        "Spider": enemy_spider,
-                        "Slime": enemy_slime,
-                        "Bandit Archer": enemy_bandit_archer,
-                        "Witch": enemy_witch,
-                        "Minotaur": enemy_minotaur
-                    }
-                    for ex, ey, etype in enemy_positions:
-                        if 0 <= ex < game_map.width and 0 <= ey < game_map.height and etype in enemy_tile_map:
-                            game_map.map_data[ey][ex] = enemy_tile_map[etype]
-            else:
-                game_map = Map(game_map.width, game_map.height)
-                player_y = game_map.height - 1
-            current_coords = next_coords
-            clear_screen()
-            for y in range(game_map.height):
-                print(''.join([tile.symbol for tile in game_map.map_data[y]]))
-            draw_player(player_x, player_y)
-            draw_enemies(game_map)
-            continue
-        elif at_bottom_edge:
-            next_coords = (current_coords[0], current_coords[1] + 1)
-            maps[current_coords] = (game_map, player_x, player_y, get_enemy_positions(game_map))
-            if next_coords in maps:
-                map_tuple = maps[next_coords]
-                game_map = map_tuple[0]
-                player_y = 0
-                player_x = map_tuple[1]
-                if len(map_tuple) > 3:
-                    enemy_positions = map_tuple[3]
-                    for y in range(game_map.height):
-                        for x in range(game_map.width):
-                            if game_map.map_data[y][x].symbol in [enemy_skeleton.symbol, enemy_bandit.symbol, enemy_wolf.symbol, enemy_zombie.symbol, enemy_bandit_leader.symbol, enemy_spider.symbol, enemy_slime.symbol, enemy_bandit_archer.symbol, enemy_witch.symbol, enemy_minotaur.symbol]:
-                                game_map.map_data[y][x] = plains
-                    enemy_tile_map = {
-                        "Skeleton": enemy_skeleton,
-                        "Bandit": enemy_bandit,
-                        "Wolf": enemy_wolf,
-                        "Zombie": enemy_zombie,
-                        "Bandit Leader": enemy_bandit_leader,
-                        "Spider": enemy_spider,
-                        "Slime": enemy_slime,
-                        "Bandit Archer": enemy_bandit_archer,
-                        "Witch": enemy_witch,
-                        "Minotaur": enemy_minotaur
-                    }
-                    for ex, ey, etype in enemy_positions:
-                        if 0 <= ex < game_map.width and 0 <= ey < game_map.height and etype in enemy_tile_map:
-                            game_map.map_data[ey][ex] = enemy_tile_map[etype]
-            else:
-                game_map = Map(game_map.width, game_map.height)
-                player_y = 0
-            current_coords = next_coords
-            clear_screen()
-            for y in range(game_map.height):
-                print(''.join([tile.symbol for tile in game_map.map_data[y]]))
-            draw_player(player_x, player_y)
-            draw_enemies(game_map)
-            continue
-    
-        if 0 <= new_x < game_map.width and 0 <= new_y < game_map.height:
-            # Prevent walking on mountains and valleys
-            next_symbol = game_map.map_data[new_y][new_x].symbol.strip()
-            if next_symbol not in {mountain.symbol, valley.symbol}:
-                erase_player(player_x, player_y, game_map)
-                player_x, player_y = new_x, new_y
-                draw_player(player_x, player_y)
-                move_enemies_toward_player(game_map, player_x, player_y, enemy_states=None)
                 
 
 def draw_cave(game_map, player_x, player_y, character, prev_pos=None, discovered=None):
@@ -716,13 +506,13 @@ def main_menu():
             ,===:'.,            `-._                
                 `:.`---.__         `-._             
                 `:.     `--.         `.             
-                    \.        `.         `.         
-            (,,(,    \.         `.   ____,-`.,                          ____   _   _   ____ 
+                   \.        `.         `.         
+            (,,(,   \.         `.   ____,-`.,                          ____   _   _   ____ 
         (,'     `/   \.   ,--.___`.'                                   |  _ \ | \ | | |  _ \
     ,  ,'  ,--.  `,   \.;'         `                                   | | | ||  \| | | | | |
     ` {D, {    \  :    \;                                              | |_| || |\  | | |_| |
         V,,'   /  /    //                                              |____/ |_| \_| |____/ 
-        j;    /  ,' ,-//.   ,---.      ,
+        j;    /  ,' ,-//.    ,---.      ,
         f\;' /  ,' /  _  \  /  _  \   / /
              \   `'  / \  `'  / \  `.' /
               `.___,'   `.__,'   `.__,'  

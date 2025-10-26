@@ -150,13 +150,18 @@ def load_character(filename="character_save.txt"):
 def export_map(map_obj):
     return [[tile.symbol for tile in row] for row in map_obj.map_data]
 
-def save_maps(maps, folder="mapSave"):
+def save_maps(maps, folder="worldSave"):
+    """
+    Save all region maps into a single world save JSON file in <project>/worldSave/world_save.json.
+    The structure is a mapping of "x,y" -> region save payload (same shape as previous region_{x}_{y}.json).
+    """
     import os
     folder_path = os.path.join(os.path.dirname(__file__), '..', folder)
     os.makedirs(folder_path, exist_ok=True)
+    world_path = os.path.join(folder_path, "world_save.json")
+
+    world_data = {}
     for coords, map_tuple in maps.items():
-        region_filename = f"region_{coords[0]}_{coords[1]}.json"
-        region_path = os.path.join(folder_path, region_filename)
         if len(map_tuple) == 4:
             map_obj, px, py, enemy_positions = map_tuple
         else:
@@ -169,6 +174,7 @@ def save_maps(maps, folder="mapSave"):
                 symbol = map_obj.map_data[y][x].symbol
                 if symbol in {'│', '─', '┌', '┐', '└', '┘', '├', '┤', '┬', '┴', '┼'}:
                     river_tiles.append((y, x, symbol))
+
         save_data = {
             "coords": coords,
             "map": export_map(map_obj),
@@ -176,13 +182,21 @@ def save_maps(maps, folder="mapSave"):
             "enemies": enemy_positions,
             "rivers": river_tiles
         }
-        with open(region_path, "w") as f:
-            json.dump(save_data, f)
+        key = f"{coords[0]},{coords[1]}"
+        world_data[key] = save_data
+
+    with open(world_path, "w") as f:
+        json.dump(world_data, f)
     return
 
-def load_maps(folder="mapSave"):
+def load_maps(folder="worldSave"):
+    """
+    Load a single world save file from <project>/worldSave/world_save.json and reconstruct the
+    mapping of coords -> (Map, px, py, enemies)
+    """
     import os
     from tile import Tile, plains, forest, pines, mountain, water, village, cave, dungeon, ruins, city, castle, valley, dense_forest, tall_grass, sand_dune, crystal, grave, magic_circle, waterfall, mushroom_patch, campfire, obelisk, fog, lava, ice, swamp, bridge, road, portal, trap, treasure, shrine, ruined_wall, mushroom_patch, desert, snow, grave
+
     symbol_map = {
         plains.symbol.strip(): plains,
         forest.symbol.strip(): forest,
@@ -228,25 +242,28 @@ def load_maps(folder="mapSave"):
         '┬': Tile('┬', '\033[34m'), '┴': Tile('┴', '\033[34m'),
         '┼': Tile('┼', '\033[34m'),
     }
+
     folder_path = os.path.join(os.path.dirname(__file__), '..', folder)
+    world_path = os.path.join(folder_path, "world_save.json")
     maps = {}
-    if not os.path.exists(folder_path):
+    if not os.path.exists(world_path):
         return maps
-    for fname in os.listdir(folder_path):
-        if fname.startswith('region_') and fname.endswith('.json'):
-            region_path = os.path.join(folder_path, fname)
-            with open(region_path, "r") as f:
-                data = json.load(f)
-            coords = tuple(data["coords"])
-            map_obj = Map(len(data["map"][0]), len(data["map"]))
-            map_obj.map_data = [
-                [symbol_map.get(symbol.strip(), plains) for symbol in row]
-                for row in data["map"]
-            ]
-            # Restore river tiles
-            for y, x, symbol in data.get("rivers", []):
-                map_obj.map_data[y][x] = symbol_map.get(symbol, Tile(symbol, '\033[34m'))
-            px, py = data["player"]
-            enemy_positions = data.get("enemies", [])
-            maps[coords] = (map_obj, px, py, enemy_positions)
+
+    with open(world_path, "r") as f:
+        world_data = json.load(f)
+
+    for key, data in world_data.items():
+        # key format is "x,y"
+        coords = tuple(int(p) for p in key.split(','))
+        map_obj = Map(len(data["map"][0]), len(data["map"]))
+        map_obj.map_data = [
+            [symbol_map.get(symbol.strip(), plains) for symbol in row]
+            for row in data["map"]
+        ]
+        # Restore river tiles
+        for y, x, symbol in data.get("rivers", []):
+            map_obj.map_data[y][x] = symbol_map.get(symbol, Tile(symbol, '\033[34m'))
+        px, py = data["player"]
+        enemy_positions = data.get("enemies", [])
+        maps[coords] = (map_obj, px, py, enemy_positions)
     return maps

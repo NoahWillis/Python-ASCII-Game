@@ -43,6 +43,7 @@ city = Tile("C", ANSI_WHITE)
 valley = Tile("▲", ANSI_WHITE)  
 desert = Tile(" ", ANSI_YELLOW, bg_color=ANSI_BG_YELLOW)
 snow = Tile(" ", ANSI_WHITE, bg_color=ANSI_BG_WHITE)
+beach = Tile(".", ANSI_YELLOW, bg_color=ANSI_BG_YELLOW)  # Beach tile
 
 lava = Tile('≈', ANSI_RED)
 ice = Tile('░', ANSI_CYAN)
