@@ -24,10 +24,10 @@ ANSI_BG_GRAY = "\033[48;5;235m"
 ANSI_BG_YELLOW = "\033[43m"
 ANSI_BG_DARK_YELLOW = "\033[48;5;136m"
 
-
 class Tile:
    def __init__(self, symbol: str, color: str = '', bg_color: str = ''):
-        self.symbol = f"{bg_color}{color}{symbol}{ANSI_RESET}"
+      self.id = symbol
+      self.symbol = f"{bg_color}{color}{symbol}{ANSI_RESET}"
 
 
 plains = Tile(" ", ANSI_GREEN, bg_color=ANSI_BG_GREEN)
@@ -164,7 +164,3 @@ village_building_interior_2 = """
 |                              |
 #------------------------------#
 """
-
-
-if __name__ == "__main__":
-    print(castle)

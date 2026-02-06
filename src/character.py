@@ -546,6 +546,7 @@ class player:
                 self.add_item(item)
 
     def show_info(self, class_name, width, height):
+        print(f"{'Showing info for ' + class_name}")
         info = { class_name: classes.get(class_name, {}).get("description", None) }
         races_selected = False
         if info.get(class_name) is None:
@@ -626,7 +627,7 @@ class player:
             elif key == b's' and race_selected < len(race_names) - 1:
                 race_selected += 1
             elif key == b'i':
-                self.show_info(race_names[race_selected], width, height)
+                self.show_info(self, race_names[race_selected], width, height)
             elif key in {b'\r', b'\n'}:
                 print(f"\nYou chose: {race_names[race_selected]}")
                 input("Press any key to continue...")
@@ -683,7 +684,7 @@ class player:
             elif key == b's' and class_selected < len(class_names) - 1:
                 class_selected += 1
             elif key == b'i':
-                self.show_info(race_names[race_selected], width, height)
+                self.show_info(self, class_names[class_selected], width, height)
             elif key in {b'\r', b'\n'}:
                 clear_screen()
                 box_width = 60

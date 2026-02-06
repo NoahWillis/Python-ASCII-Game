@@ -74,37 +74,31 @@ def clear_screen():
 
 def save_game(character, current_coords, maps, player_x, player_y, game_map):
     # Save enemy positions for the current map
-    enemy_positions = get_enemy_positions(game_map)
     if current_coords in maps:
         # Update tuple to include enemy positions
         old_map_tuple = maps[current_coords]
-        if len(old_map_tuple) == 3:
-            maps[current_coords] = (game_map, player_x, player_y, enemy_positions)
-        else:
-            maps[current_coords] = (*old_map_tuple[:3], enemy_positions)
     else:
-        maps[current_coords] = (game_map, player_x, player_y, enemy_positions)
-    save_character.player_x = player_x 
-    save_character.player_y = player_y 
-    save_character.current_coords = current_coords
-    save_character.inventory = character.inventory if hasattr(character, 'inventory') else []
-    save_character.equipment = character.equipment if hasattr(character, 'equipment') else []
-    save_character.equipped_slots = getattr(character, 'equipped_slots', {})
-    save_character.languages = character.languages if hasattr(character, 'languages') else []
-    save_character.skills = character.skills if hasattr(character, 'skills') else []
-    save_character.prof_skills = character.prof_skills if hasattr(character, 'prof_skills') else []
-    save_character.stats = character.stats if hasattr(character, 'stats') else {}
-    save_character.char_race = character.char_race if hasattr(character, 'char_race') else 'Human'
-    save_character(
-        character.name if hasattr(character, 'name') and character.name else 'Unknown',
-        character.char_class if hasattr(character, 'char_class') else 'Warrior',
-        character.level if hasattr(character, 'level') else 1,
-        character.hit_points if hasattr(character, 'hit_points') else 0,
-        character.mana_points if hasattr(character, 'mana_points') else 0,
-        character.armor_class if hasattr(character, 'armor_class') else 0,
-    )
+        save_character.player_x = player_x 
+        save_character.player_y = player_y 
+        save_character.current_coords = current_coords
+        save_character.inventory = character.inventory if hasattr(character, 'inventory') else []
+        save_character.equipment = character.equipment if hasattr(character, 'equipment') else []
+        save_character.equipped_slots = getattr(character, 'equipped_slots', {})
+        save_character.languages = character.languages if hasattr(character, 'languages') else []
+        save_character.skills = character.skills if hasattr(character, 'skills') else []
+        save_character.prof_skills = character.prof_skills if hasattr(character, 'prof_skills') else []
+        save_character.stats = character.stats if hasattr(character, 'stats') else {}
+        save_character.char_race = character.char_race if hasattr(character, 'char_race') else 'Human'
+        save_character(
+            character.name if hasattr(character, 'name') and character.name else 'Unknown',
+            character.char_class if hasattr(character, 'char_class') else 'Warrior',
+            character.level if hasattr(character, 'level') else 1,
+            character.hit_points if hasattr(character, 'hit_points') else 0,
+            character.mana_points if hasattr(character, 'mana_points') else 0,
+            character.armor_class if hasattr(character, 'armor_class') else 0,
+        )
 
-    maps[current_coords] = (game_map, player_x, player_y, enemy_positions)
+    maps[current_coords] = (game_map, player_x, player_y)
     # Use the fast async saver to avoid blocking the main thread on large worlds
     try:
         save_world_fast(maps, async_write=True)
@@ -137,165 +131,6 @@ def draw_player(x, y):
 def erase_player(x, y, game_map):
     print(f"\033[{y+1};{x+1}H{game_map.map_data[y][x].symbol}", end='', flush=True)
 
-def erase_enemy(ex, ey, game_map):
-    # Print the terrain symbol, not the enemy symbol
-    print(f"\033[{ey+1};{ex+1}H{plains.symbol}", end='', flush=True)
-
-def get_enemy_positions(game_map):
-    from tile import enemy_skeleton, enemy_bandit, enemy_wolf, enemy_zombie, enemy_bandit_leader, enemy_spider, enemy_slime, enemy_bandit_archer, enemy_witch, enemy_minotaur
-    tile_to_type = {
-        enemy_skeleton: "Skeleton",
-        enemy_bandit: "Bandit",
-        enemy_wolf: "Wolf",
-        enemy_zombie: "Zombie",
-        enemy_bandit_leader: "Bandit Leader",
-        enemy_spider: "Spider",
-        enemy_slime: "Slime",
-        enemy_bandit_archer: "Bandit Archer",
-        enemy_witch: "Witch",
-        enemy_minotaur: "Minotaur"
-    }
-    positions = []
-    for y, row in enumerate(game_map.map_data):
-        for x, tile in enumerate(row):
-            for t, name in tile_to_type.items():
-                if tile.symbol == t.symbol:
-                    positions.append((x, y, name))
-    return positions
-
-def draw_enemies(game_map, enemy_states=None, player_x=None, player_y=None):
-    # Only show arrows for enemies within a 15x15 square of the player
-    arrow_positions = set()
-    from tile import enemy_skeleton, enemy_bandit, enemy_wolf, enemy_zombie, enemy_bandit_leader, enemy_spider, enemy_slime, enemy_bandit_archer, enemy_witch, enemy_minotaur, plains
-    enemy_tiles = [enemy_skeleton, enemy_bandit, enemy_wolf, enemy_zombie, enemy_bandit_leader, enemy_spider, enemy_slime, enemy_bandit_archer, enemy_witch, enemy_minotaur]
-    arrow_map = {'up': '^', 'down': 'v', 'left': '<', 'right': '>'}
-    # Track previous arrow positions to clear them
-    if not hasattr(draw_enemies, 'prev_arrows'):
-        draw_enemies.prev_arrows = set()
-    # Clear previous arrows by redrawing terrain
-    for ax, ay in draw_enemies.prev_arrows:
-        if 0 <= ax < game_map.width and 0 <= ay < game_map.height:
-            print(f"\033[{ay+1};{ax+1}H{game_map.map_data[ay][ax].symbol}", end='', flush=True)
-    draw_enemies.prev_arrows.clear()
-    # Draw arrows only for enemies within 20 tiles in both x and y
-    if player_x is not None and player_y is not None and enemy_states:
-        for state in enemy_states:
-            dist_x = abs(state['x'] - player_x)
-            dist_y = abs(state['y'] - player_y)
-            if dist_x <= 20 and dist_y <= 20:
-                x, y, facing = state['x'], state['y'], state['facing']
-                if facing == 'up' and y > 0:
-                    ax, ay = x, y-1
-                elif facing == 'down' and y < game_map.height-1:
-                    ax, ay = x, y+1
-                elif facing == 'left' and x > 0:
-                    ax, ay = x-1, y
-                elif facing == 'right' and x < game_map.width-1:
-                    ax, ay = x+1, y
-                else:
-                    continue
-                arrow = arrow_map.get(facing, '?')
-                print(f"\033[{ay+1};{ax+1}H{arrow}", end='', flush=True)
-                arrow_positions.add((ax, ay))
-                draw_enemies.prev_arrows.add((ax, ay))
-    # Draw enemies 
-    if enemy_states:
-        for state in enemy_states:
-            x, y = state['x'], state['y']
-            for etile in enemy_tiles:
-                if game_map.map_data[y][x].symbol == etile.symbol:
-                    if (x, y) not in arrow_positions:
-                        print(f"\033[{y+1};{x+1}H{etile.symbol}", end='', flush=True)
-                    break
-
-def move_enemies_toward_player(game_map, player_x, player_y, enemy_states):
-    from npcs import enemy_npcs
-    positions = get_enemy_positions(game_map)
-    if enemy_states is None:
-        enemy_states = []
-        for ex, ey, etype in positions:
-            enemy_states.append({'x': ex, 'y': ey, 'type': etype, 'facing': random.choice(['up','down','left','right']), 'roam_origin': (ex, ey), 'roam_timer': random.randint(2, 6), 'aggroed': False})
-    new_states = []
-    for idx, state in enumerate(enemy_states):
-        ex, ey, etype = state['x'], state['y'], state['type']
-        new_x, new_y = ex, ey
-        aggro = enemy_npcs.get(etype, {}).get("aggro_level", 1)
-        facing = state['facing']
-        aggroed = state.get('aggroed', False)
-
-        # Vision cone: grows with aggro level (see more than one tile ahead)
-        cone_tiles = set()
-        if not aggroed:
-            if facing == 'up':
-                for i in range(1, aggro*3):
-                    for dx in range(-i, i+1):
-                        nx, ny = ex+dx, ey-i
-                        if 0 <= nx < game_map.width and 0 <= ny < game_map.height:
-                            cone_tiles.add((nx, ny))
-            elif facing == 'down':
-                for i in range(1, aggro*3):
-                    for dx in range(-i, i+1):
-                        nx, ny = ex+dx, ey+i
-                        if 0 <= nx < game_map.width and 0 <= ny < game_map.height:
-                            cone_tiles.add((nx, ny))
-            elif facing == 'left':
-                for i in range(1, aggro*3):
-                    for dy in range(-i, i+1):
-                        nx, ny = ex-i, ey+dy
-                        if 0 <= nx < game_map.width and 0 <= ny < game_map.height:
-                            cone_tiles.add((nx, ny))
-            elif facing == 'right':
-                for i in range(1, aggro*3):
-                    for dy in range(-i, i+1):
-                        nx, ny = ex+i, ey+dy
-                        if 0 <= nx < game_map.width and 0 <= ny < game_map.height:
-                            cone_tiles.add((nx, ny))
-            roam_origin = state.get('roam_origin', (ex, ey))
-            roam_timer = state.get('roam_timer', random.randint(2, 6))
-            # for cx, cy in cone_tiles:
-            #     if 0 <= cx < game_map.width and 0 <= cy < game_map.height:
-            #         print(f"\033[{cy+1};{cx+1}H*", end='', flush=True)
-
-            sees_player = (player_x, player_y) in cone_tiles
-            
-            if sees_player:
-                aggroed = True
-        # Aggroed enemies follow the player every turn
-        if aggroed:
-            dx = 1 if player_x > ex else -1 if player_x < ex else 0
-            dy = 1 if player_y > ey else -1 if player_y < ey else 0
-            # Only update facing if player is OUTSIDE the cone
-            player_in_cone = (player_x, player_y) in cone_tiles
-            # for cx, cy in cone_tiles:
-            #     if 0 <= cx < game_map.width and 0 <= cy < game_map.height:
-            #         print(f"\033[{cy+1};{cx+1}H*", end='', flush=True)
-            if not player_in_cone:
-                if abs(player_x - ex) > abs(player_y - ey):
-                    facing = 'right' if dx > 0 else 'left' if dx < 0 else facing
-                elif abs(player_y - ey) > 0:
-                    facing = 'down' if dy > 0 else 'up' if dy < 0 else facing
-            # Prefer horizontal/vertical movement
-            if abs(player_x - ex) > abs(player_y - ey):
-                new_x, new_y = ex + dx, ey
-            elif abs(player_y - ey) > 0:
-                new_x, new_y = ex, ey + dy
-            else:
-                new_x, new_y = ex, ey
-            if 0 <= new_x < game_map.width and 0 <= new_y < game_map.height:
-                if game_map.map_data[new_y][new_x] == plains:
-                    erase_enemy(ex, ey, game_map)
-                    game_map.map_data[new_y][new_x] = game_map.map_data[ey][ex]
-                    game_map.map_data[ey][ex] = plains
-                    ex, ey = new_x, new_y
-                    moved = True
-        state['x'], state['y'], state['aggroed'] = ex, ey, aggroed
-        new_states.append(state)
-    draw_enemies(game_map, new_states, player_x, player_y)
-    draw_player(player_x, player_y)
-    return new_states
-
-
-
 def start_game(character, loaded_maps):
     map_folder = os.path.join(os.path.dirname(__file__), '..', 'worldSave')
     if os.path.exists(map_folder):
@@ -315,7 +150,7 @@ def start_game(character, loaded_maps):
         current_coords = char_data["Current Coords"]
         game_map, player_x, player_y = maps[current_coords][:3]
 
-    game_map = Map(4000, 4000)
+    game_map = Map(1000, 1000)
 
     player_x, player_y = game_map.find_landmass_spawn()
     maps = {}
@@ -380,12 +215,6 @@ def start_game(character, loaded_maps):
                     area_type = 'ruins'
                 if area_type == 'cave':
                     enter_cave(maps, current_coords, player_x, player_y, character)
-                    
- 
-
-
-
-                
 
 def draw_cave(game_map, player_x, player_y, character, prev_pos=None, discovered=None):
     # Determine light radius
@@ -463,7 +292,6 @@ def enter_cave(maps, current_coords, player_x, player_y, character):
                 draw_cave(game_map, player_x, player_y, character)
 
     # After exit, place player next to cave entrance
-    enPos = get_enemy_positions(maps[current_coords][0])
     overworld_map, _, _, enPos = maps[current_coords]
     # Try to move player right of cave entrance
     exit_x, exit_y = cave_entrance_x + 1, cave_entrance_y
@@ -494,14 +322,6 @@ def enter_cave(maps, current_coords, player_x, player_y, character):
     
 def main_menu():
     clear_screen()
-    logo = [
-        r"  ____   _   _   ____  ",
-        r" |  _ \ | \ | | |  _ \ ",
-        r" | | | ||  \| | | | | |",
-        r" | |_| || |\  | | |_| |",
-        r" |____/ |_| \_| |____/ "
-        r""
-    ]
 
     logo = r'''
                     ______________                  
@@ -509,7 +329,7 @@ def main_menu():
                 `:.`---.__         `-._             
                 `:.     `--.         `.             
                    \.        `.         `.         
-            (,,(,   \.         `.   ____,-`.,                          ____   _   _   ____ 
+            (,,(,   \.         `.   ____,-`.,                           ____   _   _   ____ 
         (,'     `/   \.   ,--.___`.'                                   |  _ \ | \ | | |  _ \
     ,  ,'  ,--.  `,   \.;'         `                                   | | | ||  \| | | | | |
     ` {D, {    \  :    \;                                              | |_| || |\  | | |_| |
@@ -581,7 +401,7 @@ def main_menu():
                     loaded_player.player_y = int(char_data.get('Player Y', 0))
                     loaded_player.current_coords = char_data.get('Current Coords', (0, 0))
                     try:
-                        loaded_maps = load_maps()
+                        loaded_maps = load_world_fast()
                         print("Maps loaded successfully.")
                         input("> ")
                     except Exception:
