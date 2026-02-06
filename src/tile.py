@@ -24,10 +24,10 @@ ANSI_BG_GRAY = "\033[48;5;235m"
 ANSI_BG_YELLOW = "\033[43m"
 ANSI_BG_DARK_YELLOW = "\033[48;5;136m"
 
-
 class Tile:
    def __init__(self, symbol: str, color: str = '', bg_color: str = ''):
-        self.symbol = f"{bg_color}{color}{symbol}{ANSI_RESET}"
+      self.id = symbol
+      self.symbol = f"{bg_color}{color}{symbol}{ANSI_RESET}"
 
 
 plains = Tile(" ", ANSI_GREEN, bg_color=ANSI_BG_GREEN)
@@ -43,6 +43,7 @@ city = Tile("C", ANSI_WHITE)
 valley = Tile("▲", ANSI_WHITE)  
 desert = Tile(" ", ANSI_YELLOW, bg_color=ANSI_BG_YELLOW)
 snow = Tile(" ", ANSI_WHITE, bg_color=ANSI_BG_WHITE)
+beach = Tile(".", ANSI_YELLOW, bg_color=ANSI_BG_YELLOW)  # Beach tile
 
 lava = Tile('≈', ANSI_RED)
 ice = Tile('░', ANSI_CYAN)
@@ -163,7 +164,3 @@ village_building_interior_2 = """
 |                              |
 #------------------------------#
 """
-
-
-if __name__ == "__main__":
-    print(castle)

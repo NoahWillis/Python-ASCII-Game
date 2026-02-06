@@ -1,380 +1,327 @@
-from random import randint, choice, random
-from tile import Tile, plains, forest, pines, mountain, water, village, cave, dungeon, ruins, city, desert, snow, lava, ice, swamp, bridge, road, portal, trap, treasure, shrine, ruined_wall, dense_forest, tall_grass, sand_dune, crystal, grave, magic_circle, waterfall, mushroom_patch, campfire, castle, obelisk, fog, ocean
-from tile import valley, exit_tile
-from tile import ANSI_WHITE
+import random
 import os
-import math
-size = os.get_terminal_size()
-term_width = size.columns
-term_height = size.lines
+import sys
+import json
 
-LAND_MASSES = {plains, snow, desert}
-LAND_TILES = {plains, forest, pines, desert, snow, tall_grass, sand_dune, dense_forest}
+# =========================
+# ANSI + TILE DEFINITIONS
+# =========================
 
-class Map:
-    def __init__(self, width: int, height: int) -> None:
-        self.width = width
-        self.height = height
+ANSI_RESET = "\033[0m"
+ANSI_GREEN = "\033[32m"
+ANSI_GRAY = "\033[90m"
+ANSI_YELLOW = "\033[33m"
+ANSI_MAGENTA = "\033[35m"
+ANSI_WHITE = "\033[97m"
 
-        self.area = width * height
+class Tile:
+    def __init__(self, symbol, color=""):
+        self.symbol = f"{color}{symbol}{ANSI_RESET}"
 
-        # Example for each patch:
-        self.map_data: list[list[Tile]]
-        self.generate_map()
+plains = Tile(" ", ANSI_GREEN)
+wall = Tile("X", ANSI_GRAY)
+tall_grass = Tile("'", ANSI_GREEN)
+mushroom = Tile(",", ANSI_YELLOW)
+village = Tile("⌂", ANSI_WHITE)
+dungeon = Tile("▣", ANSI_MAGENTA)
+player_tile = Tile("@", ANSI_WHITE)
 
+TILE_BY_ID = {
+    " ": plains,
+    "X": wall,
+    "'": tall_grass,
+    ",": mushroom,
+    "⌂": village,
+    "▣": dungeon
+}
 
+# =========================
+# WORLD SETTINGS
+# =========================
 
-        # Generate land masses
-        self.generate_patch(plains, randint(1, 3), width//2, self.area//2, True)
+CHUNK_SIZE = 50
+WORLD_WIDTH = 1000
+WORLD_HEIGHT = 1000
 
-        progress_bar(0, self.width // 10)
-        for _ in range(width // 25):
-            self.generate_patch(water, randint(0, 5), 10, 60)
-            self.generate_patch(desert, randint(0, 2), 10, 120)
-            self.generate_patch(snow, randint(0, 2), 10, 120)
-            self.generate_patch(forest, randint(0, 4), 13, 120)
-            self.generate_patch(pines, randint(0, 4), 2, 120)
-            self.generate_patch(village, randint(0, 2), 4, 7)
-            self.generate_patch(cave, randint(0, 5), 1, 1)
-            self.generate_patch(dungeon, randint(0, 1), 1, 1)
-            self.generate_patch(ruins, randint(0, 3), 1, 1)
-            self.generate_patch(city, randint(0, 1), 10, 15)
-            self.generate_patch(lava, randint(0, 2), 3, 8)
-            self.generate_patch(ice, randint(0, 2), 3, 8)
-            self.generate_patch(swamp, randint(0, 2), 4, 10)
-            self.generate_patch(bridge, randint(0, 1), 2, 3)
-            self.generate_patch(road, randint(0, 3), 4, 10)
-            self.generate_patch(portal, randint(0, 1), 1, 1)
-            self.generate_patch(trap, randint(0, 2), 1, 2)
-            self.generate_patch(treasure, randint(0, 1), 1, 1)
-            self.generate_patch(shrine, randint(0, 1), 1, 1)
-            self.generate_patch(ruined_wall, randint(0, 2), 3, 9)
-            self.generate_patch(dense_forest, randint(0, 2), 8, 50)
-            self.generate_patch(tall_grass, randint(0, 2), 8, 50)
-            self.generate_patch(sand_dune, randint(0, 2), 8, 70)
-            self.generate_patch(crystal, randint(0, 2), 2, 6)
-            self.generate_patch(grave, randint(0, 2), 1, 2)
-            self.generate_patch(magic_circle, randint(0, 1), 1, 1)
-            self.generate_patch(waterfall, randint(0, 1), 2, 6)
-            self.generate_patch(mushroom_patch, randint(0, 2), 2, 6)
-            self.generate_patch(campfire, randint(0, 2), 1, 1)
-            self.generate_patch(castle, randint(0, 2), 1, 1)
-            self.generate_patch(obelisk, randint(0, 2), 1, 1)
-            self.generate_patch(fog, randint(0, 2), 10, 150)
-            self.generate_valleys(randint(0, 3))
+VIEW_WIDTH = os.get_terminal_size().columns
+VIEW_HEIGHT = os.get_terminal_size().lines
 
-            progress_bar(_+1, width // 10)
+WORLD_SEED = 12345
 
-    def generate_map(self) -> None:
-        self.map_data = [[ocean for _ in range(self.width)] for _ in range(self.height)]
+WALL_CELL = 1
+FLOOR_CELL = 0
 
-    def generate_patch(
-            self,
-            tile: Tile,
-            num_patches: int,
-            min_size: int,
-            max_size: int,
-            irregular: bool = True
-    ) -> None:
-        for _ in range(num_patches):
-            width = randint(min_size, max_size)
-            height = randint(min_size, max_size)
-            # Skip patch if map is too small
-            if self.width - width - 1 < 1 or self.height - height - 1 < 1:
+player_x = 5
+player_y = 5
+
+SAVE_DIR = f"saves/world_{WORLD_SEED}"
+WORLD_FILE = os.path.join(SAVE_DIR, "world.json")
+os.makedirs(SAVE_DIR, exist_ok=True)
+
+# =========================
+# UTIL
+# =========================
+
+def clear():
+    os.system("cls" if os.name == "nt" else "clear")
+
+def world_to_chunk(x, y):
+    cx = x // CHUNK_SIZE
+    cy = y // CHUNK_SIZE
+    lx = x % CHUNK_SIZE
+    ly = y % CHUNK_SIZE
+    return cx, cy, lx, ly
+
+def world_noise(x, y):
+    """Deterministic continuous noise in world-space"""
+    return random.Random(hash((WORLD_SEED, x, y))).random()
+
+# =========================
+# CHUNK GENERATION
+# =========================
+
+PAD = 3
+
+def ensure_open_area(grid):
+    """Prevent dead all-wall chunks"""
+    floor_count = sum(1 for row in grid for c in row if c == FLOOR_CELL)
+    if floor_count < (CHUNK_SIZE * CHUNK_SIZE) * 0.15:
+        cx = CHUNK_SIZE // 2
+        cy = CHUNK_SIZE // 2
+        for y in range(cy - 6, cy + 6):
+            for x in range(cx - 6, cx + 6):
+                grid[y][x] = FLOOR_CELL
+
+def generate_chunk(cx, cy):
+    size = CHUNK_SIZE + PAD * 2
+
+    # --- WORLD-SPACE SEEDED NOISE ---
+    grid = []
+    for y in range(size):
+        row = []
+        for x in range(size):
+            wx = cx * CHUNK_SIZE + (x - PAD)
+            wy = cy * CHUNK_SIZE + (y - PAD)
+
+            n = world_noise(wx, wy)
+            row.append(WALL_CELL if n < 0.45 else FLOOR_CELL)
+        grid.append(row)
+
+    # --- SMOOTHING ---
+    for _ in range(5):
+        new = [r[:] for r in grid]
+        for y in range(1, size - 1):
+            for x in range(1, size - 1):
+                walls = 0
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        if dx == 0 and dy == 0:
+                            continue
+                        if grid[y + dy][x + dx] == WALL_CELL:
+                            walls += 1
+
+                if walls >= 5:
+                    new[y][x] = WALL_CELL
+                elif walls <= 3:
+                    new[y][x] = FLOOR_CELL
+                else:
+                    new[y][x] = grid[y][x]
+        grid = new
+
+    # --- CROP CENTER ---
+    cropped = [
+        row[PAD:PAD + CHUNK_SIZE]
+        for row in grid[PAD:PAD + CHUNK_SIZE]
+    ]
+
+    ensure_open_area(cropped)
+
+    # --- TILE CONVERSION ---
+    tiles = []
+    for y in range(CHUNK_SIZE):
+        row = []
+        for x in range(CHUNK_SIZE):
+            if cropped[y][x] == WALL_CELL:
+                row.append(wall)
+            else:
+                roll = world_noise(
+                    cx * CHUNK_SIZE + x,
+                    cy * CHUNK_SIZE + y
+                )
+                if roll < 0.02:
+                    row.append(tall_grass)
+                elif roll < 0.025:
+                    row.append(mushroom)
+                else:
+                    row.append(plains)
+        tiles.append(row)
+
+    # --- FEATURES ---
+    random.seed(hash((WORLD_SEED, cx, cy, "features")))
+
+    for y in range(2, CHUNK_SIZE - 2):
+        for x in range(2, CHUNK_SIZE - 2):
+            if cropped[y][x] != FLOOR_CELL:
                 continue
 
-            start_x = randint(1, self.width - width - 1)
-            start_y = randint(1, self.height - height - 1)
+            if random.random() < 0.001:
+                tiles[y][x] = village
 
-            if irregular:
-                min_x = 3
-                max_x = self.width - max_size
-                if max_x < min_x:
-                    init_start_x = min_x
-                else:
-                    init_start_x = randint(min_x, max_x)
+            if random.random() < 0.0008:
+                for dx, dy in [(1,0),(-1,0),(0,1),(0,-1)]:
+                    if cropped[y + dy][x + dx] == WALL_CELL:
+                        tiles[y][x] = dungeon
+                        break
 
-            for i in range(height):
-                if irregular:
-                    width = randint(int(0.7 * max_size), max_size)
-                    start_x = init_start_x - randint(1, 2)
-                for j in range(width):
-                    y_idx = start_y + i
-                    x_idx = start_x + j
-                    if 0 <= y_idx < self.height and 0 <= x_idx < self.width:
-                        if self.map_data[y_idx][x_idx] not in LAND_MASSES:
-                            continue
-                        # Ensure only Tile objects are assigned
-                        if isinstance(tile, Tile):
-                            self.map_data[y_idx][x_idx] = tile
-                        else:
-                            self.map_data[y_idx][x_idx] = Tile(str(tile))
+    return tiles
 
-    def generate_special(self):
-        special_tiles = [cave, dungeon, ruins, ]
+# =========================
+# CHUNK MANAGER
+# =========================
 
+class ChunkManager:
+    def __init__(self):
+        self.loaded = {}
+        self.modified = set()
 
-    def generate_river(self, length: int, min_length=1000, max_length=1000) -> None:
-        chars = {
-            (True, True, False, False): '│',   # up, down
-            (False, False, True, True): '─',   # left, right
-            (True, False, True, False): '└',   # up, left
-            (True, False, False, True): '┘',   # up, right
-            (False, True, True, False): '┌',   # down, left
-            (False, True, False, True): '┐',   # down, right
-            (True, True, True, False):  '├',   # up, down, left
-            (True, True, False, True):  '┤',   # up, down, right
-            (True, False, True, True):  '┴',   # up, left, right
-            (False, True, True, True):  '┬',   # down, left, right
-            (True, True, True, True):   '┼',    # all directions
+    def chunk_path(self, cx, cy):
+        return os.path.join(SAVE_DIR, f"chunk_{cx}_{cy}.json")
+
+    def get_chunk(self, cx, cy):
+        if (cx, cy) not in self.loaded:
+            chunk = generate_chunk(cx, cy)
+            self.load_chunk(cx, cy, chunk)
+            self.loaded[(cx, cy)] = chunk
+        return self.loaded[(cx, cy)]
+
+    def load_chunk(self, cx, cy, chunk):
+        path = self.chunk_path(cx, cy)
+        if not os.path.exists(path):
+            return
+
+        with open(path, "r") as f:
+            data = json.load(f)
+
+        for key, tile_id in data["tiles"].items():
+            x, y = map(int, key.split(","))
+            chunk[y][x] = TILE_BY_ID[tile_id]
+
+    def set_tile(self, cx, cy, x, y, tile):
+        chunk = self.get_chunk(cx, cy)
+        chunk[y][x] = tile
+        self.modified.add((cx, cy))
+
+    def save_all(self):
+        for cx, cy in self.modified:
+            chunk = self.loaded[(cx, cy)]
+            data = {"tiles": {}}
+
+            base = generate_chunk(cx, cy)
+
+            for y in range(CHUNK_SIZE):
+                for x in range(CHUNK_SIZE):
+                    if chunk[y][x].id != base[y][x].id:
+                        data["tiles"][f"{x},{y}"] = chunk[y][x].id
+
+            if data["tiles"]:
+                with open(self.chunk_path(cx, cy), "w") as f:
+                    json.dump(data, f)
+
+def save_world(cm):
+    data = {
+        "seed": WORLD_SEED,
+        "player": {
+            "x": player_x,
+            "y": player_y
         }
-        # Step 1: Generate a random river path without revisiting tiles
-        length = randint(min_length, max_length)
-        x, y = randint(2, self.width-3), 1
-        river_path = [(x, y)]
-        visited = set(river_path)
-        last_dir = None
-        for _ in range(length):
-            directions = []
-            candidates = []
-            # Favor downward movement for smoother vertical rivers
-            if y < self.height-2 and (x, y+1) not in visited:
-                candidates += [('down', x, y+1)]*3
-            if x > 1 and (x-1, y) not in visited and last_dir != 'right':
-                candidates.append(('left', x-1, y))
-            if x < self.width-2 and (x+1, y) not in visited and last_dir != 'left':
-                candidates.append(('right', x+1, y))
-            if y > 1 and (x, y-1) not in visited and last_dir != 'down':
-                candidates.append(('up', x, y-1))
-            # Only allow candidates not adjacent to more than one river tile
-            for dir, nx, ny in candidates:
-                adj = 0
-                for dx, dy in [(-1,0),(1,0),(0,-1),(0,1)]:
-                    if (nx+dx, ny+dy) in visited:
-                        adj += 1
-                if adj <= 1:
-                    directions.append((dir, nx, ny))
-            if not directions:
-                break
-            direction, nx, ny = choice(directions)
-            x, y = nx, ny
-            river_path.append((x, y))
-            visited.add((x, y))
-            last_dir = direction
-        # Step 2: Assign box-drawing characters based on actual adjacent river tiles
-        river_set = set(river_path)
-        for x, y in river_path:
-            up = (x, y-1) in river_set
-            down = (x, y+1) in river_set
-            left = (x-1, y) in river_set
-            right = (x+1, y) in river_set
-            key = (up, down, left, right)
-            neighbors = [up, down, left, right]
-            n_count = sum(neighbors)
-            # Endpoint logic: if only one direction, use ─ or │
-            if n_count == 1:
-                if up or down:
-                    char = '│'
-                else:
-                    char = '─'
-            # Corner logic: exactly two orthogonal neighbors
-            elif n_count == 2:
-                if (up and left):
-                    char = '┘'
-                elif (up and right):
-                    char = '└'
-                elif (down and left):
-                    char = '┐'
-                elif (down and right):
-                    char = '┌'
-                elif (up and down):
-                    char = '│'
-                elif (left and right):
-                    char = '─'
-                else:
-                    char = chars.get(key, '│')
+    }
+
+    with open(WORLD_FILE, "w") as f:
+        json.dump(data, f)
+
+    cm.save_all()
+
+def load_world():
+    global player_x, player_y
+
+    if not os.path.exists(WORLD_FILE):
+        return  # new world
+
+    with open(WORLD_FILE, "r") as f:
+        data = json.load(f)
+
+    player_x = data["player"]["x"]
+    player_y = data["player"]["y"]
+
+# =========================
+# RENDERING
+# =========================
+
+def draw_world(cm, px, py):
+    clear()
+
+    half_w = VIEW_WIDTH // 2
+    half_h = VIEW_HEIGHT // 2
+
+    for wy in range(py - half_h, py + half_h):
+        line = ""
+        for wx in range(px - half_w, px + half_w):
+            cx, cy, lx, ly = world_to_chunk(wx, wy)
+            chunk = cm.get_chunk(cx, cy)
+
+            if wx == px and wy == py:
+                line += player_tile.symbol
             else:
-                char = chars.get(key, '│')
-            blue = '\033[34m'
-            reset = '\033[0m'
-            self.map_data[y][x] = Tile(char)
-    def generate_valleys(self, num_valleys, min_length=20, max_length=60):
+                line += chunk[ly][lx].symbol
 
-        for _ in range(num_valleys):
-            length = randint(min_length, max_length)
-            # Start at a random edge (top, bottom, left, right)
-            edge = choice(['top', 'bottom', 'left', 'right'])
-            if edge == 'top':
-                x, y = randint(2, self.width-3), 1
-            elif edge == 'bottom':
-                x, y = randint(2, self.width-3), self.height-2
-            elif edge == 'left':
-                x, y = 1, randint(2, self.height-3)
-            else:
-                x, y = self.width-2, randint(2, self.height-3)
-            valley_path = [(x, y)]
-            visited = set(valley_path)
-            last_dir = None
-            for _ in range(length):
-                directions = []
-                candidates = []
-                # Favor inward movement
-                if y < self.height-2 and (x, y+1) not in visited:
-                    candidates += [('down', x, y+1)]*2
-                if x > 1 and (x-1, y) not in visited:
-                    candidates.append(('left', x-1, y))
-                if x < self.width-2 and (x+1, y) not in visited:
-                    candidates.append(('right', x+1, y))
-                if y > 1 and (x, y-1) not in visited:
-                    candidates.append(('up', x, y-1))
-                # Only allow candidates not adjacent to more than one valley tile
-                for dir, nx, ny in candidates:
-                    adj = 0
-                    for dx, dy in [(-1,0),(1,0),(0,-1),(0,1)]:
-                        if (nx+dx, ny+dy) in visited:
-                            adj += 1
-                    if adj <= 1:
-                        directions.append((dir, nx, ny))
-                if not directions:
-                    break
-                direction, nx, ny = choice(directions)
-                x, y = nx, ny
-                valley_path.append((x, y))
-                visited.add((x, y))
-                last_dir = direction
-            # Paint the valley tiles
-            for vx, vy in valley_path:
-                self.map_data[vy][vx] = valley
+        print(line)
 
+# =========================
+# INPUT + MOVEMENT
+# =========================
 
-    def display_map(self) -> None:
-        from tile import ANSI_BLUE, ANSI_RESET
-        for y in range(min(term_height, self.height)):
-            row_tiles = []
-            for x in range(min(term_width, self.width)):
-                symbol = self.map_data[y][x].symbol
-                if symbol in {'│', '─', '┌', '┐', '└', '┘', '├', '┤', '┬', '┴', '┼'}:
-                    symbol = f"{ANSI_BLUE}{symbol}{ANSI_RESET}"
-                row_tiles.append(symbol)
-            print("".join(row_tiles))
+def get_key():
+    if os.name == "nt":
+        import msvcrt
+        return msvcrt.getch().decode("utf-8").lower()
+    else:
+        import tty, termios
+        fd = sys.stdin.fileno()
+        old = termios.tcgetattr(fd)
+        try:
+            tty.setraw(fd)
+            ch = sys.stdin.read(1)
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old)
+        return ch.lower()
 
-border_tile = Tile('█', ANSI_WHITE)
-caveInterior = Tile('.', ANSI_WHITE)
+# =========================
+# MAIN
+# =========================
 
-def generate_cave_map(width, height):
+def main():
+    global player_x, player_y
 
-    cave_map = Map(width, height)
-    # Fill with cave tiles
-    cave_map.map_data = [[caveInterior for _ in range(width)] for _ in range(height)]
-    # Add white dot border
-    for x in range(width):
-        cave_map.map_data[0][x] = border_tile
-        cave_map.map_data[height-1][x] = border_tile
-    for y in range(height):
-        cave_map.map_data[y][0] = border_tile
-        cave_map.map_data[y][width-1] = border_tile
-    # Generate a river (winding path) only on cave tiles
-    river_length = randint(int(width*0.7), width*2)
-    x, y = randint(2, width-3), 1
-    for _ in range(river_length):
-        if 1 < x < width-2 and 1 < y < height-2 and cave_map.map_data[y][x] == cave:
-            cave_map.map_data[y][x] = water
-        direction = choice(['down', 'left', 'right'])
-        if direction == 'down':
-            y += 1
-        elif direction == 'left':
-            x -= 1
-        elif direction == 'right':
-            x += 1
-        # Clamp to avoid border
-        x = max(1, min(width-2, x))
-        y = max(1, min(height-2, y))
-    # Generate special patches with 'x' border and '.' inside
-    num_special_patches = randint(2, max(3, width // 10))
-    for _ in range(num_special_patches):
-        patch_w = randint(4, 7)
-        patch_h = randint(3, 6)
-        patch_x = randint(2, width - patch_w - 2)
-        patch_y = randint(2, height - patch_h - 2)
-        for py in range(patch_y, patch_y + patch_h):
-            for px in range(patch_x, patch_x + patch_w):
-                if (py == patch_y or py == patch_y + patch_h - 1 or px == patch_x or px == patch_x + patch_w - 1):
-                    cave_map.map_data[py][px] = Tile('x')
-                else:
-                    cave_map.map_data[py][px] = Tile('.', )
-
+    cm = ChunkManager()
+    load_world()  
 
     while True:
-        ex, ey = randint(2, width-3), randint(2, height-3)
-        if cave_map.map_data[ey][ex] == cave:
-            cave_map.map_data[ey][ex] = exit_tile
-            break
-    return cave_map
+        draw_world(cm, player_x, player_y)
 
-def generate_dungeon_map(width, height):
-    dungeon_map = Map(width, height)
-    # Fill with dungeon tiles
-    dungeon_map.map_data = [[dungeon for _ in range(width)] for _ in range(height)]
-    # Add rooms (plains) and walls (mountain)
-    num_rooms = randint(3, 6)
-    for _ in range(num_rooms):
-        rw, rh = randint(4, 8), randint(3, 6)
-        rx, ry = randint(1, width - rw - 1), randint(1, height - rh - 1)
-        for y in range(ry, ry + rh):
-            for x in range(rx, rx + rw):
-                dungeon_map.map_data[y][x] = plains
-        # Add a ruin in some rooms
-        if randint(0, 1):
-            dungeon_map.map_data[ry + rh//2][rx + rw//2] = ruins
-    # Add some random walls
-    for _ in range(int(width * height * 0.1)):
-        x, y = randint(1, width-2), randint(1, height-2)
-        dungeon_map.map_data[y][x] = mountain
-    return dungeon_map
-
-def progress_bar(progress, total):
-    percent = 100 * (progress / float(total))
-    bar = '█' * int(percent) + '-' * (100 - int(percent))
-    print(f"\r|{bar}| {percent:.2f}%", end="")
-
-import msvcrt
-
-def move_and_redraw(game_map, px, py):
-    while True:
-        # Calculate visible area
-        half_w = term_width // 2
-        half_h = term_height // 2
-        min_x = max(0, px - half_w)
-        max_x = min(game_map.width, px + half_w)
-        min_y = max(0, py - half_h)
-        max_y = min(game_map.height, py + half_h)
-
-        # Draw only visible area
-        for y in range(min_y, max_y):
-            row_tiles = [game_map.map_data[y][x].symbol for x in range(min_x, max_x)]
-            print("".join(row_tiles))
-        print(f"Player: ({px}, {py})")
-
-        # Movement input
-        key = msvcrt.getch()
-        if key == b'w' and py > 0:
-            py -= 1
-        elif key == b's' and py < game_map.height - 1:
-            py += 1
-        elif key == b'a' and px > 0:
-            px -= 1
-        elif key == b'd' and px < game_map.width - 1:
-            px += 1
-        elif key == b'q':
+        key = get_key()
+        if key == "q":
+            save_world(cm)
             break
 
-        # Move cursor up to redraw only the map area
-        print(f"\033[{max_y-min_y}A", end="")  # ANSI: move cursor up
+        dx = dy = 0
+        if key == "w": dy = -1
+        elif key == "s": dy = 1
+        elif key == "a": dx = -1
+        elif key == "d": dx = 1
 
-# Example usage:
+        nx, ny = player_x + dx, player_y + dy
+
+        player_x, player_y = nx, ny
+
 if __name__ == "__main__":
-    game_map = Map(4000, 4000)
-    player_x, player_y = game_map.width // 2, game_map.height // 2
-    import os
-    os.system('cls' if os.name == 'nt' else 'clear')
-    move_and_redraw(game_map, player_x, player_y)
+    main()
