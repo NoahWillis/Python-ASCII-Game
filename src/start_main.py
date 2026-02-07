@@ -76,7 +76,7 @@ def save_game(character):
     # Save enemy positions for the current map
     save_character.player_x = character.player_x
     save_character.player_y = character.player_y 
-    save_character.current_coords = character.current_coords
+    save_character.current_coords = (character.player_x, character.player_y)
     save_character.inventory = character.inventory if hasattr(character, 'inventory') else []
     save_character.equipment = character.equipment if hasattr(character, 'equipment') else []
     save_character.equipped_slots = getattr(character, 'equipped_slots', {})
@@ -128,17 +128,14 @@ def erase_player(x, y, chunk):
 def start_game(character):
     cm = ChunkManager()
     load_world(character.player_x, character.player_y)  
-    draw_box(MAP_WIDTH, 0, HUD_WIDTH, VIEW_HEIGHT - STATUS_HEIGHT)
 
     draw_hud(character)
-    draw_status_bar()
     while True:
         draw_world(cm, character)
 
         key = get_key()
         if key == "q":
             save_game(character)
-
             break
 
         dx = dy = 0
@@ -148,6 +145,7 @@ def start_game(character):
         elif key == "d": dx = 1
         elif key == "i":
             open_inventory(character, width, height)
+            draw_hud(character)
             continue
 
         nx, ny = character.player_x + dx, character.player_y + dy

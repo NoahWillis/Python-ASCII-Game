@@ -256,18 +256,19 @@ def draw_map_border():
 
     # Top
     move_cursor(x, y)
-    sys.stdout.write("┌" + "─" * (w - 2) + "┐")
+    sys.stdout.write("┌" + "─" * (w - 3) + "┐")
 
     # Sides
     for i in range(1, h):
         move_cursor(x, y + i)
         sys.stdout.write("│")
-        move_cursor(x + w - 1, y + i)
+        move_cursor(x + w-2, y + i)
         sys.stdout.write("│")
 
     # Bottom
     move_cursor(x, y + h - 1)
-    sys.stdout.write("└" + "─" * (w - 2) + "┘")
+    sys.stdout.write("└" + "─" * (w - 3) + "┘")
+    
 def draw_world(cm, character):
     px, py = character.player_x, character.player_y
 
@@ -319,23 +320,25 @@ def draw_hud(player):
     move_cursor(x + 2, 3)
     sys.stdout.write(f"{player.name} the {player.char_class} {player.char_race}")
 
-    draw_box(x, 5, HUD_WIDTH, 9)
+    draw_box(x, 5, HUD_WIDTH, 9, f" Stats ")
     move_cursor(x + 2, 7)
     sys.stdout.write(f"HP {player.hit_points}/{player.max_hit_points}")
     move_cursor(x + 2, 8)
-    sys.stdout.write(f"Main Hand: {player.equipped_slots['main hand'].name}")
+    sys.stdout.write(f"Main Hand: {player.equipped_slots['main hand'].name if 'main hand' in player.equipped_slots else 'None'}")
+    move_cursor(x + 2, 9)
+    sys.stdout.write(f"Off Hand: {player.equipped_slots['offhand'].name if 'offhand' in player.equipped_slots else 'None'}")
 
-    draw_box(x, 14, HUD_WIDTH, VIEW_HEIGHT - 14 - STATUS_HEIGHT, " Inventory ")
+    draw_box(x, 14, HUD_WIDTH, VIEW_HEIGHT - 14 - STATUS_HEIGHT, " Description ")
     move_cursor(x + 2, 16)
     move_cursor(x + 2, 17)
+
+    draw_status_bar()
 
 def draw_status_bar():
     y = VIEW_HEIGHT - STATUS_HEIGHT
     draw_box(0, y, VIEW_WIDTH, STATUS_HEIGHT)
     move_cursor(2, y + 1)
     sys.stdout.write("Use WASD to move. Q to quit.")
-
-
 
 # =========================
 # INPUT
