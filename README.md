@@ -143,12 +143,3 @@ When contributing:
 ## License
 
 This project is provided under the MIT License — add a `LICENSE` file or set your preferred license.
-
----
-
-If you'd like, I can:
-- Wire `start_main.save_game()` to call the fast async saver by default.
-- Add a small smoke-test script that generates a 128×128 world, saves it using the fast saver, and verifies a load round-trip.
-
-Tell me which of those you'd like next and I'll implement it.
-
