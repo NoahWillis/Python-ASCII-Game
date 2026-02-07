@@ -2,7 +2,6 @@ import random
 import os
 import sys
 import json
-
 # =========================
 # ANSI + TILE DEFINITIONS
 # =========================
@@ -32,7 +31,7 @@ TILE_BY_ID = {
     "'": tall_grass,
     ",": mushroom,
     "⌂": village,
-    "▣": dungeon
+    "▣": dungeon,
 }
 
 # =========================
@@ -40,11 +39,18 @@ TILE_BY_ID = {
 # =========================
 
 CHUNK_SIZE = 50
-WORLD_WIDTH = 1000
-WORLD_HEIGHT = 1000
+
+HUD_WIDTH = 32
+STATUS_HEIGHT = 4
 
 VIEW_WIDTH = os.get_terminal_size().columns
 VIEW_HEIGHT = os.get_terminal_size().lines
+
+MAP_WIDTH = VIEW_WIDTH - HUD_WIDTH
+MAP_HEIGHT = VIEW_HEIGHT - STATUS_HEIGHT
+
+MAP_INNER_WIDTH = MAP_WIDTH - 2
+MAP_INNER_HEIGHT = MAP_HEIGHT - 2
 
 WORLD_SEED = 12345
 
@@ -59,11 +65,27 @@ WORLD_FILE = os.path.join(SAVE_DIR, "world.json")
 os.makedirs(SAVE_DIR, exist_ok=True)
 
 # =========================
-# UTIL
+# TERMINAL UTIL
 # =========================
 
-def clear():
-    os.system("cls" if os.name == "nt" else "clear")
+def move_cursor(x, y):
+    sys.stdout.write(f"\033[{y+1};{x+1}H")
+
+def cursor_home():
+    sys.stdout.write("\033[H")
+
+def hide_cursor():
+    sys.stdout.write("\033[?25l")
+
+def show_cursor():
+    sys.stdout.write("\033[?25h")
+
+def flush():
+    sys.stdout.flush()
+
+# =========================
+# WORLD UTIL
+# =========================
 
 def world_to_chunk(x, y):
     cx = x // CHUNK_SIZE
@@ -73,7 +95,6 @@ def world_to_chunk(x, y):
     return cx, cy, lx, ly
 
 def world_noise(x, y):
-    """Deterministic continuous noise in world-space"""
     return random.Random(hash((WORLD_SEED, x, y))).random()
 
 # =========================
@@ -83,7 +104,6 @@ def world_noise(x, y):
 PAD = 3
 
 def ensure_open_area(grid):
-    """Prevent dead all-wall chunks"""
     floor_count = sum(1 for row in grid for c in row if c == FLOOR_CELL)
     if floor_count < (CHUNK_SIZE * CHUNK_SIZE) * 0.15:
         cx = CHUNK_SIZE // 2
@@ -94,49 +114,33 @@ def ensure_open_area(grid):
 
 def generate_chunk(cx, cy):
     size = CHUNK_SIZE + PAD * 2
-
-    # --- WORLD-SPACE SEEDED NOISE ---
     grid = []
+
     for y in range(size):
         row = []
         for x in range(size):
             wx = cx * CHUNK_SIZE + (x - PAD)
             wy = cy * CHUNK_SIZE + (y - PAD)
-
-            n = world_noise(wx, wy)
-            row.append(WALL_CELL if n < 0.45 else FLOOR_CELL)
+            row.append(WALL_CELL if world_noise(wx, wy) < 0.45 else FLOOR_CELL)
         grid.append(row)
 
-    # --- SMOOTHING ---
     for _ in range(5):
         new = [r[:] for r in grid]
         for y in range(1, size - 1):
             for x in range(1, size - 1):
-                walls = 0
-                for dy in (-1, 0, 1):
-                    for dx in (-1, 0, 1):
-                        if dx == 0 and dy == 0:
-                            continue
-                        if grid[y + dy][x + dx] == WALL_CELL:
-                            walls += 1
-
-                if walls >= 5:
-                    new[y][x] = WALL_CELL
-                elif walls <= 3:
-                    new[y][x] = FLOOR_CELL
-                else:
-                    new[y][x] = grid[y][x]
+                walls = sum(
+                    1
+                    for dy in (-1, 0, 1)
+                    for dx in (-1, 0, 1)
+                    if not (dx == 0 and dy == 0)
+                    and grid[y + dy][x + dx] == WALL_CELL
+                )
+                new[y][x] = WALL_CELL if walls >= 5 else FLOOR_CELL if walls <= 3 else grid[y][x]
         grid = new
 
-    # --- CROP CENTER ---
-    cropped = [
-        row[PAD:PAD + CHUNK_SIZE]
-        for row in grid[PAD:PAD + CHUNK_SIZE]
-    ]
-
+    cropped = [row[PAD:PAD + CHUNK_SIZE] for row in grid[PAD:PAD + CHUNK_SIZE]]
     ensure_open_area(cropped)
 
-    # --- TILE CONVERSION ---
     tiles = []
     for y in range(CHUNK_SIZE):
         row = []
@@ -144,37 +148,24 @@ def generate_chunk(cx, cy):
             if cropped[y][x] == WALL_CELL:
                 row.append(wall)
             else:
-                roll = world_noise(
-                    cx * CHUNK_SIZE + x,
-                    cy * CHUNK_SIZE + y
-                )
-                if roll < 0.02:
-                    row.append(tall_grass)
-                elif roll < 0.025:
-                    row.append(mushroom)
-                else:
-                    row.append(plains)
+                roll = world_noise(cx * CHUNK_SIZE + x, cy * CHUNK_SIZE + y)
+                row.append(tall_grass if roll < 0.02 else mushroom if roll < 0.025 else plains)
         tiles.append(row)
 
-    # --- FEATURES ---
     random.seed(hash((WORLD_SEED, cx, cy, "features")))
-
     for y in range(2, CHUNK_SIZE - 2):
         for x in range(2, CHUNK_SIZE - 2):
             if cropped[y][x] != FLOOR_CELL:
                 continue
-
             if random.random() < 0.001:
                 tiles[y][x] = village
-
-            if random.random() < 0.0008:
+            elif random.random() < 0.0008:
                 for dx, dy in [(1,0),(-1,0),(0,1),(0,-1)]:
                     if cropped[y + dy][x + dx] == WALL_CELL:
                         tiles[y][x] = dungeon
                         break
 
     return tiles
-
 # =========================
 # CHUNK MANAGER
 # =========================
@@ -227,7 +218,7 @@ class ChunkManager:
                 with open(self.chunk_path(cx, cy), "w") as f:
                     json.dump(data, f)
 
-def save_world(cm):
+def save_world(cm, player_x, player_y):
     data = {
         "seed": WORLD_SEED,
         "player": {
@@ -241,8 +232,7 @@ def save_world(cm):
 
     cm.save_all()
 
-def load_world():
-    global player_x, player_y
+def load_world(player_x, player_y):
 
     if not os.path.exists(WORLD_FILE):
         return  # new world
@@ -253,47 +243,115 @@ def load_world():
     player_x = data["player"]["x"]
     player_y = data["player"]["y"]
 
+
 # =========================
 # RENDERING
 # =========================
 
-def draw_world(cm, px, py):
-    clear()
+def draw_map_border():
+    x = 0
+    y = 0
+    w = MAP_WIDTH
+    h = MAP_HEIGHT
 
-    half_w = VIEW_WIDTH // 2
-    half_h = VIEW_HEIGHT // 2
+    # Top
+    move_cursor(x, y)
+    sys.stdout.write("┌" + "─" * (w - 2) + "┐")
 
-    for wy in range(py - half_h, py + half_h):
+    # Sides
+    for i in range(1, h):
+        move_cursor(x, y + i)
+        sys.stdout.write("│")
+        move_cursor(x + w - 1, y + i)
+        sys.stdout.write("│")
+
+    # Bottom
+    move_cursor(x, y + h - 1)
+    sys.stdout.write("└" + "─" * (w - 2) + "┘")
+def draw_world(cm, character):
+    px, py = character.player_x, character.player_y
+
+    cursor_home()
+
+    # Draw borders first
+    draw_map_border()
+
+    half_w = MAP_INNER_WIDTH // 2
+    half_h = MAP_INNER_HEIGHT // 2
+
+    for row, wy in enumerate(range(py - half_h, py + half_h)):
+        move_cursor(1, row + 1)  # inside border
         line = ""
+
         for wx in range(px - half_w, px + half_w):
             cx, cy, lx, ly = world_to_chunk(wx, wy)
-            chunk = cm.get_chunk(cx, cy)
-
             if wx == px and wy == py:
                 line += player_tile.symbol
             else:
-                line += chunk[ly][lx].symbol
+                line += cm.get_chunk(cx, cy)[ly][lx].symbol
 
-        print(line)
+        sys.stdout.write(line)
+
+    flush()
+
+def draw_box(x, y, w, h, title=None):
+    move_cursor(x, y)
+    sys.stdout.write("┌" + "─" * (w - 2) + "┐")
+
+    if title:
+        move_cursor(x + 2, y)
+        sys.stdout.write(title)
+
+    for i in range(1, h - 1):
+        move_cursor(x, y + i)
+        sys.stdout.write("│" + " " * (w - 2) + "│")
+
+    move_cursor(x, y + h - 1)
+    sys.stdout.write("└" + "─" * (w - 2) + "┘")
+
+
+def draw_hud(player):
+    x = MAP_WIDTH
+
+    draw_box(x, 0, HUD_WIDTH, 5, f" Info ")
+    move_cursor(x + 2, 2)
+    sys.stdout.write(f"Level {player.level} {ANSI_GRAY}[{player.experience}/10{ANSI_RESET}]")
+    move_cursor(x + 2, 3)
+    sys.stdout.write(f"{player.name} the {player.char_class} {player.char_race}")
+
+    draw_box(x, 5, HUD_WIDTH, 9)
+    move_cursor(x + 2, 7)
+    sys.stdout.write(f"HP {player.hit_points}/{player.max_hit_points}")
+    move_cursor(x + 2, 8)
+    sys.stdout.write(f"Main Hand: {player.equipped_slots['main hand'].name}")
+
+    draw_box(x, 14, HUD_WIDTH, VIEW_HEIGHT - 14 - STATUS_HEIGHT, " Inventory ")
+    move_cursor(x + 2, 16)
+    move_cursor(x + 2, 17)
+
+def draw_status_bar():
+    y = VIEW_HEIGHT - STATUS_HEIGHT
+    draw_box(0, y, VIEW_WIDTH, STATUS_HEIGHT)
+    move_cursor(2, y + 1)
+    sys.stdout.write("Use WASD to move. Q to quit.")
+
+
 
 # =========================
-# INPUT + MOVEMENT
+# INPUT
 # =========================
-
 def get_key():
     if os.name == "nt":
         import msvcrt
         return msvcrt.getch().decode("utf-8").lower()
-    else:
-        import tty, termios
-        fd = sys.stdin.fileno()
-        old = termios.tcgetattr(fd)
-        try:
-            tty.setraw(fd)
-            ch = sys.stdin.read(1)
-        finally:
-            termios.tcsetattr(fd, termios.TCSADRAIN, old)
-        return ch.lower()
+    import tty, termios
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    try:
+        tty.setraw(fd)
+        return sys.stdin.read(1).lower()
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
 
 # =========================
 # MAIN
@@ -303,25 +361,20 @@ def main():
     global player_x, player_y
 
     cm = ChunkManager()
-    load_world()  
+    hide_cursor()
 
-    while True:
-        draw_world(cm, player_x, player_y)
-
-        key = get_key()
-        if key == "q":
-            save_world(cm)
-            break
-
-        dx = dy = 0
-        if key == "w": dy = -1
-        elif key == "s": dy = 1
-        elif key == "a": dx = -1
-        elif key == "d": dx = 1
-
-        nx, ny = player_x + dx, player_y + dy
-
-        player_x, player_y = nx, ny
+    try:
+        while True:
+            draw_world(cm, player_x, player_y)
+            key = get_key()
+            if key == "q":
+                break
+            if key == "w": player_y -= 1
+            elif key == "s": player_y += 1
+            elif key == "a": player_x -= 1
+            elif key == "d": player_x += 1
+    finally:
+        show_cursor()
 
 if __name__ == "__main__":
     main()

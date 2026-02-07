@@ -1,5 +1,4 @@
 import json
-from map import Map
 
 def save_character(name, char_class, level, hit_points, mana_points, armor_class, filename="character_save.txt"):
     with open(filename, "w") as f:
@@ -9,6 +8,8 @@ def save_character(name, char_class, level, hit_points, mana_points, armor_class
         if hasattr(save_character, 'char_race'):
             f.write(f"Race: {save_character.char_race}\n")
         f.write(f"Level: {level}\n")
+        if hasattr(save_character, 'experience'):
+            f.write(f"Experience: {save_character.experience}\n")
         f.write(f"Hit Points: {hit_points}\n")
         f.write(f"Mana Points: {mana_points}\n")
         f.write(f"Armor Class: {armor_class}\n")
@@ -55,6 +56,7 @@ def save_character(name, char_class, level, hit_points, mana_points, armor_class
             f.write(f"Player Y: {save_character.player_y}\n")
         if hasattr(save_character, 'current_coords'):
             f.write(f"Current Coords: {save_character.current_coords}\n")
+
     return
 
 def load_character(filename="character_save.txt"):
@@ -137,9 +139,10 @@ def load_character(filename="character_save.txt"):
         if "Current Coords" in character_data:
             coords_str = character_data["Current Coords"]
             character_data["Current Coords"] = tuple(map(int, coords_str.strip('()').split(',')))
-        # Load race
         if "Race" in character_data:
             character_data["Race"] = character_data["Race"]
+        if "Experience" in character_data:
+            character_data["Experience"] = int(character_data["Experience"])
         return character_data
     except FileNotFoundError:
         print("Save file not found.")

@@ -5,10 +5,10 @@ import random
 import textwrap
 
 from character import player, races, open_inventory
-from map import Map, generate_cave_map, generate_dungeon_map
+from map import ChunkManager, draw_status_bar, draw_hud, save_world, load_world, draw_world, world_to_chunk, show_cursor, hide_cursor, get_key, flush, draw_box, MAP_WIDTH, HUD_WIDTH, VIEW_HEIGHT, STATUS_HEIGHT
 from tile import ANSI_RED, ANSI_RESET, cave, dungeon, ruins, mountain, valley, exit_tile, village, city, plains
 from tile import enemy_skeleton, enemy_bandit, enemy_wolf, enemy_zombie, enemy_bandit_leader, enemy_spider, enemy_slime, enemy_bandit_archer, enemy_witch, enemy_minotaur
-from saving import save_character, load_character, save_maps, load_maps, save_world_fast, load_world_fast
+from saving import save_character, load_character
 from items import Items
 
 #--------------------------------------Weapons---------------------------------------------
@@ -65,46 +65,38 @@ torch = Items("Torch", "tool", 1, equipment_slot="offhand")
 width = os.get_terminal_size().columns
 height = os.get_terminal_size().lines
 
-global maps
+cm = ChunkManager()
 
 game_running = True
 
 def clear_screen():
     os.system("cls" if os.name == "nt" else "clear")
 
-def save_game(character, current_coords, maps, player_x, player_y, game_map):
+def save_game(character):
     # Save enemy positions for the current map
-    if current_coords in maps:
-        # Update tuple to include enemy positions
-        old_map_tuple = maps[current_coords]
-    else:
-        save_character.player_x = player_x 
-        save_character.player_y = player_y 
-        save_character.current_coords = current_coords
-        save_character.inventory = character.inventory if hasattr(character, 'inventory') else []
-        save_character.equipment = character.equipment if hasattr(character, 'equipment') else []
-        save_character.equipped_slots = getattr(character, 'equipped_slots', {})
-        save_character.languages = character.languages if hasattr(character, 'languages') else []
-        save_character.skills = character.skills if hasattr(character, 'skills') else []
-        save_character.prof_skills = character.prof_skills if hasattr(character, 'prof_skills') else []
-        save_character.stats = character.stats if hasattr(character, 'stats') else {}
-        save_character.char_race = character.char_race if hasattr(character, 'char_race') else 'Human'
-        save_character(
-            character.name if hasattr(character, 'name') and character.name else 'Unknown',
-            character.char_class if hasattr(character, 'char_class') else 'Warrior',
-            character.level if hasattr(character, 'level') else 1,
-            character.hit_points if hasattr(character, 'hit_points') else 0,
-            character.mana_points if hasattr(character, 'mana_points') else 0,
-            character.armor_class if hasattr(character, 'armor_class') else 0,
-        )
+    save_character.player_x = character.player_x
+    save_character.player_y = character.player_y 
+    save_character.current_coords = character.current_coords
+    save_character.inventory = character.inventory if hasattr(character, 'inventory') else []
+    save_character.equipment = character.equipment if hasattr(character, 'equipment') else []
+    save_character.equipped_slots = getattr(character, 'equipped_slots', {})
+    save_character.languages = character.languages if hasattr(character, 'languages') else []
+    save_character.skills = character.skills if hasattr(character, 'skills') else []
+    save_character.prof_skills = character.prof_skills if hasattr(character, 'prof_skills') else []
+    save_character.stats = character.stats if hasattr(character, 'stats') else {}
+    save_character.char_race = character.char_race if hasattr(character, 'char_race') else 'Human'
+    save_character.experience = character.experience if hasattr(character, 'experience') else 0
+    save_character(
+        character.name if hasattr(character, 'name') and character.name else 'Unknown',
+        character.char_class if hasattr(character, 'char_class') else 'Warrior',
+        character.level if hasattr(character, 'level') else 1,
+        character.hit_points if hasattr(character, 'hit_points') else 0,
+        character.mana_points if hasattr(character, 'mana_points') else 0,
+        character.armor_class if hasattr(character, 'armor_class') else 0,
+    )
 
-    maps[current_coords] = (game_map, player_x, player_y)
-    # Use the fast async saver to avoid blocking the main thread on large worlds
-    try:
-        save_world_fast(maps, async_write=True)
-    except Exception:
-        # Fallback to JSON save if fast saver fails for any reason
-        save_maps(maps)
+    cm.save_all()
+    save_world(cm, character.player_x, character.player_y)
 
 def get_string(prompt=""):
     print(prompt, end="", flush=True)
@@ -123,98 +115,45 @@ def get_string(prompt=""):
             print(ch.decode(), end="", flush=True)
     return ''.join(chars)
 
+def draw_player(x, y, chunk):
+    # Only draw if within bounds of the chunk
+    if 0 <= y < len(chunk) and 0 <= x < len(chunk[0]):
+        print(f"\033[{y+1};{x+1}H{ANSI_RED}@{ANSI_RESET}", end='', flush=True)
 
+def erase_player(x, y, chunk):
+    # Only erase if within bounds of the chunk
+    if 0 <= y < len(chunk) and 0 <= x < len(chunk[0]):
+        print(f"\033[{y+1};{x+1}H{chunk[y][x].symbol}", end='', flush=True)
 
-def draw_player(x, y):
-    print(f"\033[{y+1};{x+1}H{ANSI_RED}@{ANSI_RESET}", end='', flush=True)
+def start_game(character):
+    cm = ChunkManager()
+    load_world(character.player_x, character.player_y)  
+    draw_box(MAP_WIDTH, 0, HUD_WIDTH, VIEW_HEIGHT - STATUS_HEIGHT)
 
-def erase_player(x, y, game_map):
-    print(f"\033[{y+1};{x+1}H{game_map.map_data[y][x].symbol}", end='', flush=True)
-
-def start_game(character, loaded_maps):
-    map_folder = os.path.join(os.path.dirname(__file__), '..', 'worldSave')
-    if os.path.exists(map_folder):
-        for fname in os.listdir(map_folder):
-            fpath = os.path.join(map_folder, fname)
-            if os.path.isfile(fpath):
-                os.remove(fpath)
-    size = os.get_terminal_size()
-    term_width, term_height = size.columns, size.lines - 1
-    char_data = getattr(character, 'char_data', None)
-    if char_data is None and hasattr(character, 'name'):
-        char_data = load_character()
-        character.char_data = char_data
-    # Determine starting map coordinates
-    if loaded_maps and char_data and "Current Coords" in char_data and char_data["Current Coords"] in loaded_maps:
-        maps = loaded_maps
-        current_coords = char_data["Current Coords"]
-        game_map, player_x, player_y = maps[current_coords][:3]
-
-    game_map = Map(1000, 1000)
-
-    player_x, player_y = game_map.find_landmass_spawn()
-    maps = {}
-    current_coords = (0, 0)
-    maps[current_coords] = (game_map, player_x, player_y)
-
-    clear_screen()
-
+    draw_hud(character)
+    draw_status_bar()
     while True:
-        half_w = term_width // 2
-        half_h = term_height // 2
-        min_x = max(0, player_x - half_w)
-        max_x = min(game_map.width, player_x + half_w)
-        min_y = max(0, player_y - half_h)
-        max_y = min(game_map.height, player_y + half_h)
+        draw_world(cm, character)
 
-        # Move cursor to top-left and draw only the visible area (viewport)
-        # Use viewport-relative coordinates to draw the player so '@' appears inside the viewport
-        print("\033[H", end='')  # ANSI: move cursor to home (1;1)
-        for y in range(min_y, max_y):
-            row_tiles = [game_map.map_data[y][x].symbol for x in range(min_x, max_x)]
-            print("".join(row_tiles))
+        key = get_key()
+        if key == "q":
+            save_game(character)
 
-        # Calculate player position relative to viewport
-        rel_x = player_x - min_x
-        rel_y = player_y - min_y
-        # Only draw player if within the viewport bounds
-        if 0 <= rel_x < (max_x - min_x) and 0 <= rel_y < (max_y - min_y):
-            # Move cursor to the player's position within the viewport and draw '@'
-            print(f"\033[{rel_y+1};{rel_x+1}H{ANSI_RED}@{ANSI_RESET}", end='', flush=True)
+            break
 
-        # Movement input
-        key = msvcrt.getch()
-        if key == b'w' and player_y > 0:
-            player_y -= 1
-        elif key == b's' and player_y < game_map.height - 1:
-            player_y += 1
-        elif key == b'a' and player_x > 0:
-            player_x -= 1
-        elif key == b'd' and player_x < game_map.width - 1:
-            player_x += 1
-        elif key == b'q':
-            # Quit the game
-            clear_screen()
-            print("Thanks for playing!")
-            save_game(character, current_coords, maps, player_x, player_y, game_map)
-            quit()
-        elif key == b'i':
+        dx = dy = 0
+        if key == "w": dy = -1
+        elif key == "s": dy = 1
+        elif key == "a": dx = -1
+        elif key == "d": dx = 1
+        elif key == "i":
             open_inventory(character, width, height)
-            save_world_fast(maps)
-        elif key.lower() == b'p':
-            pass  # Pause functionality can be added later
-        elif key in {b'\r', b'\n'}:
-            current_tile = game_map.map_data[player_y][player_x]
-            if current_tile.symbol.strip() in {cave.symbol.strip(), dungeon.symbol.strip(), ruins.symbol.strip()}:
-                clear_screen()
-                if current_tile.symbol.strip() == cave.symbol.strip():
-                    area_type = 'cave'
-                elif current_tile.symbol.strip() == dungeon.symbol.strip():
-                    area_type = 'dungeon'
-                else:
-                    area_type = 'ruins'
-                if area_type == 'cave':
-                    enter_cave(maps, current_coords, player_x, player_y, character)
+            continue
+
+        nx, ny = character.player_x + dx, character.player_y + dy
+
+        character.player_x, character.player_y = nx, ny
+
 
 def draw_cave(game_map, player_x, player_y, character, prev_pos=None, discovered=None):
     # Determine light radius
@@ -254,71 +193,8 @@ def draw_cave(game_map, player_x, player_y, character, prev_pos=None, discovered
     for x, y in discovered:
         if (x, y) not in visible_now:
             print(f"\033[{y+1};{x+1}H ", end='')
+
     print("", end='', flush=True)
-
-def enter_cave(maps, current_coords, player_x, player_y, character):
-    # Store cave entrance coordinates
-    cave_entrance_x, cave_entrance_y = player_x, player_y
-    cave_map = generate_cave_map(random.randint(15, 50), random.randint(15, 50))
-    game_map = cave_map
-    player_x, player_y = 1, 1  # Start near top left
-    in_cave = True
-    while in_cave:
-        key = msvcrt.getch()
-        dx, dy = 0, 0
-        if key == b'w':
-            dy = -1
-        elif key == b's':
-            dy = 1
-        elif key == b'a':
-            dx = -1
-        elif key == b'd':
-            dx = 1
-        elif key == b'q':
-            in_cave = False
-            break
-        elif key == b'i':
-            open_inventory(character, width, height)
-        new_x = player_x + dx
-        new_y = player_y + dy
-        
-        if 0 <= new_x < game_map.width and 0 <= new_y < game_map.height:
-            next_symbol = game_map.map_data[new_y][new_x].symbol.strip()
-            if next_symbol == exit_tile.symbol.strip():
-                in_cave = False
-                break
-            elif next_symbol not in {mountain.symbol, valley.symbol, 'x', '.', }:
-                player_x, player_y = new_x, new_y
-                draw_cave(game_map, player_x, player_y, character)
-
-    # After exit, place player next to cave entrance
-    overworld_map, _, _, enPos = maps[current_coords]
-    # Try to move player right of cave entrance
-    exit_x, exit_y = cave_entrance_x + 1, cave_entrance_y
-    if (0 <= exit_x < overworld_map.width and overworld_map.map_data[exit_y][exit_x].symbol.strip() != cave.symbol.strip()):
-        maps[current_coords] = (overworld_map, exit_x, exit_y)
-    else:
-        # Try left
-        exit_x = cave_entrance_x - 1
-        if (0 <= exit_x < overworld_map.width and overworld_map.map_data[exit_y][exit_x].symbol.strip() != cave.symbol.strip()):
-            maps[current_coords] = (overworld_map, exit_x, exit_y)
-        else:
-            # Try below
-            exit_x, exit_y = cave_entrance_x, cave_entrance_y + 1
-            if (0 <= exit_y < overworld_map.height and overworld_map.map_data[exit_y][exit_x].symbol.strip() != cave.symbol.strip()):
-                maps[current_coords] = (overworld_map, exit_x, exit_y)
-            else:
-                # Try above
-                exit_y = cave_entrance_y - 1
-                if (0 <= exit_y < overworld_map.height and overworld_map.map_data[exit_y][exit_x].symbol.strip() != cave.symbol.strip()):
-                    maps[current_coords] = (overworld_map, exit_x, exit_y)
-
-    clear_screen()
-    for y in range(overworld_map.height):
-        print(''.join([tile.symbol for tile in overworld_map.map_data[y]]))
-    # Get new player position
-    _, player_x, player_y = maps[current_coords]
-    game_map = overworld_map
     
 def main_menu():
     clear_screen()
@@ -375,7 +251,7 @@ def main_menu():
             if selected == 0:
                 print("Starting Game...")
                 plr = player.create_new_game(player, width, height)
-                start_game(plr, None)
+                start_game(plr)
             elif selected == 1:
                 print("Loading Game...")
                 char_data = load_character()
@@ -400,8 +276,9 @@ def main_menu():
                     loaded_player.player_x = int(char_data.get('Player X', 0))
                     loaded_player.player_y = int(char_data.get('Player Y', 0))
                     loaded_player.current_coords = char_data.get('Current Coords', (0, 0))
+                    loaded_player.experience = int(char_data.get('Experience', 0))
                     try:
-                        loaded_maps = load_world_fast()
+                        load_world(loaded_player.player_x, loaded_player.player_y)
                         print("Maps loaded successfully.")
                         input("> ")
                     except Exception:
@@ -409,7 +286,7 @@ def main_menu():
                         print("No maps found, starting with a new map.")
                         input("> ")
 
-                    start_game(loaded_player, loaded_maps)
+                    start_game(loaded_player)
                 else:
                     print("No save file found. Press any key to return to menu.")
                     msvcrt.getch()
@@ -420,7 +297,6 @@ def main_menu():
                 print("Quitting...")
                 quit()
                 break
-
 
 def starting_screen():
     print(f"{'▀' * (width)}")
