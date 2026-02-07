@@ -256,18 +256,18 @@ def draw_map_border():
 
     # Top
     move_cursor(x, y)
-    sys.stdout.write("┌" + "─" * (w - 3) + "┐")
+    sys.stdout.write("┌" + "─" * (w - 2) + "┐")
 
     # Sides
     for i in range(1, h):
         move_cursor(x, y + i)
         sys.stdout.write("│")
-        move_cursor(x + w-2, y + i)
+        move_cursor(x + w-1, y + i)
         sys.stdout.write("│")
 
     # Bottom
     move_cursor(x, y + h - 1)
-    sys.stdout.write("└" + "─" * (w - 3) + "┘")
+    sys.stdout.write("└" + "─" * (w - 2) + "┘")
     
 def draw_world(cm, character):
     px, py = character.player_x, character.player_y
@@ -316,9 +316,9 @@ def draw_hud(player):
 
     draw_box(x, 0, HUD_WIDTH, 5, f" Info ")
     move_cursor(x + 2, 2)
-    sys.stdout.write(f"Level {player.level} {ANSI_GRAY}[{player.experience}/10{ANSI_RESET}]")
+    sys.stdout.write(f"Level {player.level} {ANSI_GRAY}[{player.experience}/10]{ANSI_RESET}")
     move_cursor(x + 2, 3)
-    sys.stdout.write(f"{player.name} the {player.char_class} {player.char_race}")
+    sys.stdout.write(f"{player.name} the {player.char_race} {player.char_class}")
 
     draw_box(x, 5, HUD_WIDTH, 9, f" Stats ")
     move_cursor(x + 2, 7)

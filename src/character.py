@@ -315,7 +315,8 @@ class player:
             "Performance": {"ability": "charisma", "description": "Acting, singing, and entertaining.", "proficient": False},
             "Persuasion": {"ability": "charisma", "description": "Influencing others through speech.", "proficient": False},
             "Deception": {"ability": "charisma", "description": "Lying and misleading others.", "proficient": False},
-            "Intimidation": {"ability": "charisma", "description": "Forcing others to act through threats.", "proficient": False}
+            "Intimidation": {"ability": "charisma", "description": "Forcing others to act through threats.", "proficient": False},
+            "Animal Handling": {"ability": "wisdom", "description": "Calming and controlling animals.", "proficient": False}
         }
 
 
