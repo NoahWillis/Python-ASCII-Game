@@ -2,8 +2,10 @@ import msvcrt
 from random import randint,  random
 import os
 import textwrap
+from tile import quest_frame_one, animate_meet_in_middle, animate_text_meet_middle
 
 from items import Items
+import time
 
 classes = {
     "Barbarian": {
@@ -199,26 +201,63 @@ races = {
     }
 }
 
+name_box = r'''
+ | / |                                     | \ |
+'''
+
+frame_one = r'''
+ __^__                                      __^__
+( ___ )------------------------------------( ___ )
+ | / |                                      | \ |
+ | / |                                      | \ |
+ |___|                                      |___|
+(_____)------------------------------------(_____)
+'''
+
+lines = frame_one.splitlines()
 
 def clear_screen():
     os.system("cls" if os.name == "nt" else "clear")
 
-def get_string(prompt=""):
-    print(prompt, end="", flush=True)
+def input_centered(prompt="", start_row=10, start_col=10):
     chars = []
+
+    box_height = len(lines)
+    box_width = max(len(l) for l in lines)
+
+    middle_row = start_row + box_height // 2
+    middle_col = start_col + box_width // 2
+
+    last_len = 0
+
     while True:
+        text = prompt + "".join(chars)
+
+        # Start so text is centered
+        col = middle_col - len(text)//2
+        padded = text + " " * max(0, last_len - len(text))
+
+        clear_width = box_width - 14
+        print(f"\033[{middle_row - 1};{start_col+7}H{' ' * clear_width}", end="")
+        print(f"\033[{middle_row - 1};{col}H{text}", end="", flush=True)
+
+        last_len = len(text)
         ch = msvcrt.getch()
-        if ch in {b'\r', b'\n'}:  # Enter key
-            print()
+
+        if ch in {b'\r', b'\n'}:
             break
-        elif ch == b'\x08':  # Backspace
+        elif ch == b'\x08':
             if chars:
                 chars.pop()
-                print('\b \b', end="", flush=True)
         else:
-            chars.append(ch.decode())
-            print(ch.decode(), end="", flush=True)
-    return ''.join(chars)
+            try:
+                if chars and len(chars) >= clear_width - len(prompt):
+                    continue
+                chars.append(ch.decode())
+            except:
+                pass
+
+    return "".join(chars)
 
 
 def roll_stat():
@@ -599,16 +638,23 @@ class player:
         class_names = list(classes.keys())
         race_names = list(races.keys())
         clear_screen()
-        print("Creating a new game...")
         box_width = 40
         box_x = (width - box_width) // 2
         box_y = height // 4
         print("\n" * box_y)
         print(" " * box_x + "+" + "-" * (box_width - 2) + "+")
         print(" " * box_x + "|{:^{w}}|".format("Character Creation", w=box_width-2))
+        print(" " * box_x + "|{:^{w}}|".format("Enter your name:", w=box_width-2))
         print(" " * box_x + "+" + "-" * (box_width - 2) + "+")
-        print(f'{"":^{box_x}}', end="")
-        name = get_string("enter your character name: ")
+
+        start_row = box_y + 7  
+        start_col = box_x - 4
+
+        for i, line in enumerate(lines):
+            print(f"\033[{start_row+i};{start_col}H{line}")
+
+        name = input_centered("", start_row + 2, start_col)
+
         while not race_confirmed:
             clear_screen()
             print(f"{'+' + ('=' * (width - 2)) + '+'}")
@@ -903,9 +949,39 @@ class player:
             for stat, value in plr.stats.items():
                 print(f"{stat}: {value}".center(width))
             
-            input("Press any key to continue...")
-            plr.updateAC()
-            return plr
+            break
+            
+        plr.updateAC()
+
+        clear_screen()
+        qlines = quest_frame_one.splitlines()
+
+        start_row = box_y
+        start_col = (width - 31) // 2
+
+        height = len(qlines)
+        width = max(len(l) for l in qlines)
+
+        text_row = height // 2
+
+        animate_meet_in_middle(
+            qlines,
+            start_row,
+            start_col,
+            text_row=text_row,
+            delay=0.045
+        )
+
+        animate_text_meet_middle(
+            "A New Start",
+            width,
+            start_row + text_row,
+            start_col,
+            delay=0.02
+        )
+
+        time.sleep(2.5)
+        return plr
 
 
     def remove_equipment(self, item): 

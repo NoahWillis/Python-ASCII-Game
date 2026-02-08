@@ -5,7 +5,7 @@ import random
 import textwrap
 
 from character import player, races, open_inventory
-from map import ChunkManager, draw_status_bar, draw_hud, save_world, load_world, draw_world, world_to_chunk, show_cursor, hide_cursor, get_key, flush, draw_box, MAP_WIDTH, HUD_WIDTH, VIEW_HEIGHT, STATUS_HEIGHT
+from map import ChunkManager, draw_status_bar, draw_hud, get_tile_at, save_world, load_world, draw_world, get_key
 from tile import ANSI_RED, ANSI_RESET, cave, dungeon, ruins, mountain, valley, exit_tile, village, city, plains
 from tile import enemy_skeleton, enemy_bandit, enemy_wolf, enemy_zombie, enemy_bandit_leader, enemy_spider, enemy_slime, enemy_bandit_archer, enemy_witch, enemy_minotaur
 from saving import save_character, load_character
@@ -150,7 +150,15 @@ def start_game(character):
 
         nx, ny = character.player_x + dx, character.player_y + dy
 
-        character.player_x, character.player_y = nx, ny
+        tile = get_tile_at(cm, nx, ny)
+
+        if tile.enterable:
+            draw_status_bar("Press Enter to enter.")
+        else:
+            draw_status_bar()
+
+        if not tile.blocked:
+            character.player_x, character.player_y = nx, ny
 
 
 def draw_cave(game_map, player_x, player_y, character, prev_pos=None, discovered=None):
@@ -239,7 +247,7 @@ def main_menu():
                 print(option_text)
         print(logo)
         for line in mountain:
-            print((line * ((width // len(line)) + 1))[:width])
+           print((line * ((width // len(line)) + 1))[:width])
         key = msvcrt.getch()
         if key == b'w' and selected > 0:
             selected -= 1

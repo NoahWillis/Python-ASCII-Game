@@ -14,16 +14,19 @@ ANSI_MAGENTA = "\033[35m"
 ANSI_WHITE = "\033[97m"
 
 class Tile:
-    def __init__(self, symbol, color=""):
+    def __init__(self, symbol, color="", tile_id=" ", blocked=False, enterable=False):
         self.symbol = f"{color}{symbol}{ANSI_RESET}"
+        self.id = tile_id
+        self.blocked = blocked
+        self.enterable = enterable
 
-plains = Tile(" ", ANSI_GREEN)
-wall = Tile("X", ANSI_GRAY)
-tall_grass = Tile("'", ANSI_GREEN)
-mushroom = Tile(",", ANSI_YELLOW)
-village = Tile("⌂", ANSI_WHITE)
-dungeon = Tile("▣", ANSI_MAGENTA)
-player_tile = Tile("@", ANSI_WHITE)
+plains = Tile(" ", ANSI_GREEN, " ", blocked=False)
+wall = Tile("X", ANSI_GRAY, "X", blocked=True)
+tall_grass = Tile("'", ANSI_GREEN, "'", blocked=False)
+mushroom = Tile(",", ANSI_YELLOW, ",", blocked=False)
+village = Tile("⌂", ANSI_WHITE, "⌂", blocked=False, enterable=True)
+dungeon = Tile("▣", ANSI_MAGENTA, "▣", blocked=False)
+player_tile = Tile("@", ANSI_WHITE, "@", blocked=False)
 
 TILE_BY_ID = {
     " ": plains,
@@ -217,7 +220,6 @@ class ChunkManager:
             if data["tiles"]:
                 with open(self.chunk_path(cx, cy), "w") as f:
                     json.dump(data, f)
-
 def save_world(cm, player_x, player_y):
     data = {
         "seed": WORLD_SEED,
@@ -243,6 +245,9 @@ def load_world(player_x, player_y):
     player_x = data["player"]["x"]
     player_y = data["player"]["y"]
 
+def get_tile_at(cm, wx, wy):
+    cx, cy, lx, ly = world_to_chunk(wx, wy)
+    return cm.get_chunk(cx, cy)[ly][lx]
 
 # =========================
 # RENDERING
@@ -274,7 +279,6 @@ def draw_world(cm, character):
 
     cursor_home()
 
-    # Draw borders first
     draw_map_border()
 
     half_w = MAP_INNER_WIDTH // 2
@@ -334,11 +338,11 @@ def draw_hud(player):
 
     draw_status_bar()
 
-def draw_status_bar():
+def draw_status_bar(prompt="Use WASD to move. Q to quit."):
     y = VIEW_HEIGHT - STATUS_HEIGHT
     draw_box(0, y, VIEW_WIDTH, STATUS_HEIGHT)
     move_cursor(2, y + 1)
-    sys.stdout.write("Use WASD to move. Q to quit.")
+    sys.stdout.write(prompt)
 
 # =========================
 # INPUT
@@ -376,6 +380,10 @@ def main():
             elif key == "s": player_y += 1
             elif key == "a": player_x -= 1
             elif key == "d": player_x += 1
+
+            if player_x not in cm.getTile(*world_to_chunk(player_x, player_y)[:2], *world_to_chunk(player_x, player_y)[2:]).id:
+                player_x = max(0, min(player_x, 9999))
+                player_y = max(0, min(player_y, 9999))
     finally:
         show_cursor()
 

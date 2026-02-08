@@ -164,3 +164,62 @@ village_building_interior_2 = """
 |                              |
 #------------------------------#
 """
+
+quest_frame_one = r'''
+              /\
+ _            \/             _
+(___________/\/\/\____________)
+
+
+ ___________      ____________
+(_          \/\/\/           _)
+              /\      
+              \/
+'''
+
+import time
+
+def animate_meet_in_middle(lines, start_row=5, start_col=5, text_row=None, delay=0.02):
+
+    width = max(len(line) for line in lines)
+    norm_lines = [line.ljust(width) for line in lines]
+
+    left = 0
+    right = width - 1
+
+    while left <= right:
+
+        for row, line in enumerate(norm_lines):
+
+            # Skip text row if provided
+            if text_row is not None and row == text_row:
+                continue
+
+            print(f"\033[{start_row+row};{start_col+left}H{line[left]}")
+
+            if right != left:
+                print(f"\033[{start_row+row};{start_col+right}H{line[right]}")
+
+        time.sleep(delay)
+
+        left += 1
+        right -= 1
+
+def animate_text_meet_middle(text, width, row, start_col, delay=0.02):
+
+    text = text.center(width)
+
+    left = 0
+    right = len(text) - 1
+
+    while left <= right:
+
+        print(f"\033[{row};{start_col+left}H{text[left]}")
+
+        if right != left:
+            print(f"\033[{row};{start_col+right}H{text[right]}")
+
+        time.sleep(delay)
+
+        left += 1
+        right -= 1
