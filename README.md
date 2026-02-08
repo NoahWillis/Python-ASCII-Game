@@ -1,6 +1,6 @@
 # Python-ASCII-Game
 A open world DND inspired game with ascii characters made in python.
-
+```
               ______________                  
         ,===:'.,            `-._                
             `:.`---.__         `-._             
@@ -15,15 +15,15 @@ A open world DND inspired game with ascii characters made in python.
     f\;' /  ,' /  _  \  /  _  \   / /
          \   `'  / \  `'  / \  `.' /
           `.___,'   `.__,'   `.__,'  
-
+```
 # Character Creation
 # Python-ASCII-Game
 
 A open world DND inspired game with ASCII characters made in Python.
-
+```
               ______________                  
         ,===:'.,            `-._                
-            `:.`---.__         `-._              
+            `:.`---.__         `-._             
             `:.     `--.         `.             
                \.        `.         `.         
         (,,(,   \.         `.   ____,-`.,                           ____   _   _   ____ 
@@ -35,7 +35,7 @@ A open world DND inspired game with ASCII characters made in Python.
     f\;' /  ,' /  _  \  /  _  \   / /
          \   `'  / \  `'  / \  `.' /
           `.___,'   `.__,'   `.__,'  
-
+```
 ## Character Creation
 
 _See the in-game character creation screens or `src/character.py` for details._
