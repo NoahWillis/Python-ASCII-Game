@@ -1,4 +1,18 @@
+import sys
+
 import os
+import shutil
+
+classic = "--classic" in sys.argv
+size = shutil.get_terminal_size()
+if __name__ == "__main__" and not classic and (
+    "--plain" in sys.argv or os.name != "nt" or not sys.stdin.isatty()
+    or not sys.stdout.isatty() or size.columns < 80 or size.lines < 24
+):
+    from terminal import main
+    main()
+    sys.exit()
+
 import msvcrt
 import time
 import random
@@ -62,8 +76,7 @@ food_ration = Items("Food Ration", "consumable", 5)
 water_flask = Items("Water Flask", "consumable", 2)
 torch = Items("Torch", "tool", 1, equipment_slot="offhand")
 
-width = os.get_terminal_size().columns
-height = os.get_terminal_size().lines
+width, height = size
 
 cm = ChunkManager()
 
@@ -127,6 +140,7 @@ def erase_player(x, y, chunk):
 
 def start_game(character):
     cm = ChunkManager()
+    clear_screen()
     load_world(character.player_x, character.player_y)  
 
     draw_hud(character)
@@ -206,12 +220,12 @@ def main_menu():
     clear_screen()
 
     logo = r'''
-                    ______________                  
+                  ______________
             ,===:'.,            `-._                
                 `:.`---.__         `-._             
                 `:.     `--.         `.             
                    \.        `.         `.         
-            (,,(,   \.         `.   ____,-`.,                           ____   _   _   ____ 
+           .(,,(,   \.         `.   ____,-`.,                           ____   _   _   ____
         (,'     `/   \.   ,--.___`.'                                   |  _ \ | \ | | |  _ \
     ,  ,'  ,--.  `,   \.;'         `                                   | | | ||  \| | | | | |
     ` {D, {    \  :    \;                                              | |_| || |\  | | |_| |
@@ -231,6 +245,7 @@ def main_menu():
     "/                 \\_/               \\_______/                       \\ ",
     ]
 
+    animations = True
     menu_options = ["Start Game", "Load Game", "Settings", "Quit"]
     selected = 0
     while True:
@@ -245,8 +260,14 @@ def main_menu():
                 print(f"\033[47m\033[30m{option_text}\033[0m")
             else:
                 print(option_text)
-        print(logo)
-        for line in mountain:
+        for line in logo.strip("\n").splitlines():
+            # Keep the dragon and lettering together on an 80-column console.
+            if len(line.rstrip()) > width:
+                left, right = line[:60].rstrip(), line[60:].strip()
+                line = left + right.rjust(width-len(left)-1)
+            print(line.rstrip())
+        remaining = max(0, height - 8 - len(logo.strip('\n').splitlines()))
+        for line in mountain[:remaining]:
            print((line * ((width // len(line)) + 1))[:width])
         key = msvcrt.getch()
         if key == b'w' and selected > 0:
@@ -254,12 +275,16 @@ def main_menu():
         elif key == b's' and selected < len(menu_options) - 1:
             selected += 1
         elif key in {b'\r', b'\n'}:
-            if selected == 0:
-                print("Starting Game...")
+            if not classic and selected in (0, 1):
+                from panels import launch
+                try:
+                    launch(selected == 0, animations)
+                finally:
+                    print("\033[?25h", end="", flush=True)
+            elif selected == 0:
                 plr = player.create_new_game(player, width, height)
                 start_game(plr)
             elif selected == 1:
-                print("Loading Game...")
                 char_data = load_character()
                 if char_data:
                     loaded_player = player(
@@ -276,7 +301,7 @@ def main_menu():
                     loaded_player.skills = char_data.get('Skills', {})
                     loaded_player.prof_skills = char_data.get('Prof Skills', [])
                     loaded_player.languages = char_data.get('Languages', [])
-                    loaded_player.inventory = char_data.get('Inventory', [])
+                    loaded_player.restore_inventory(char_data.get('Inventory', []))
                     loaded_player.equipment = char_data.get('Equipment', [])
                     loaded_player.equipped_slots = char_data.get('Equipped Slots', {})
                     loaded_player.player_x = int(char_data.get('Player X', 0))
@@ -285,22 +310,19 @@ def main_menu():
                     loaded_player.experience = int(char_data.get('Experience', 0))
                     try:
                         load_world(loaded_player.player_x, loaded_player.player_y)
-                        print("Maps loaded successfully.")
-                        input("> ")
                     except Exception:
                         loaded_maps = None
-                        print("No maps found, starting with a new map.")
-                        input("> ")
 
                     start_game(loaded_player)
                 else:
                     print("No save file found. Press any key to return to menu.")
                     msvcrt.getch()
             elif selected == 2:
-                print("Opening Settings...")
-                msvcrt.getch()
+                from panels import choose
+                setting = choose("Settings", ["Animations on", "Animations off"])
+                if setting:
+                    animations = setting == "Animations on"
             elif selected == 3:
-                print("Quitting...")
                 quit()
                 break
 

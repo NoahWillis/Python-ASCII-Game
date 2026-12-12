@@ -1,11 +1,3 @@
-# ------------ imports ------------
-import os
-
-# ------------ setup ------------
-os.system("")
-
-
-# ------------ class setup ------------
 class HealthBar:
     symbol_remaining: str = "█"
     symbol_lost: str = "_"
@@ -34,18 +26,28 @@ class HealthBar:
         self.current_value = entity.health
 
         self.is_colored = is_colored
-        self.color = self.colors.get(color) or self.colors["default"]
+        self.color_name = color
+        self.color = self.colors.get(color, self.colors['default'])
 
     def update(self) -> None:
         self.current_value = self.entity.health
 
+    @classmethod
+    def meter(cls, current, maximum, length=20, color="green", *, plain=False):
+        """One inline bar for menus, health, mana or experience."""
+        current = max(0, min(maximum, current))
+        filled = round(current / maximum * length) if maximum > 0 else 0
+        if current and current < maximum:
+            filled = max(1, min(length-1, filled))
+        if plain:
+            return "[" + "#" * filled + "-" * (length-filled) + "]"
+        start = cls.colors.get(color, "")
+        reset = cls.colors["default"] if start else ""
+        return (cls.barrier + start + cls.symbol_remaining * filled + reset
+                + cls.symbol_lost * (length-filled) + cls.barrier)
+
     def draw(self) -> None:
-        remaining_bars = round(self.current_value / self.max_value * self.length)
-        lost_bars = self.length - remaining_bars
+        self.update()
         print(f"{self.entity.name}'s HEALTH: {self.entity.health}/{self.entity.health_max}")
-        print(f"{self.barrier}"
-              f"{self.color if self.is_colored else ''}"
-              f"{remaining_bars * self.symbol_remaining}"
-              f"{lost_bars * self.symbol_lost}"
-              f"{self.colors['default'] if self.is_colored else ''}"
-              f"{self.barrier}")
+        print(self.meter(self.current_value, self.max_value, self.length,
+                         self.color_name if self.is_colored else ""))

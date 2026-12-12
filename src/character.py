@@ -1,6 +1,7 @@
-import msvcrt
-from random import randint,  random
 import os
+if os.name == "nt":
+    import msvcrt
+from random import randint,  random
 import textwrap
 from tile import quest_frame_one, animate_meet_in_middle, animate_text_meet_middle
 
@@ -214,7 +215,26 @@ frame_one = r'''
 (_____)------------------------------------(_____)
 '''
 
-lines = frame_one.splitlines()
+dragon_signature = r'''
+                                  /   \
+ _                        )      ((   ))     (
+(@)                      /|\      ))_((     /|\
+|-|                     / | \    (/\|/\)   / | \                      (@)
+| | -------------------/--|-voV---\`|'/--Vov-|--\---------------------|-|
+|-|                         '^`   (o o)  '^`                          | |
+| |                               `\Y/'                               |-|
+|-|                                                                   | |
+| |                                                                   |-|
+|-|                                                                   | |
+| |                                                                   |-|
+|_|___________________________________________________________________| |
+(@)              l   /\ /         ( (       \ /\   l                `\|-|
+                 l /   V           \ \       V   \ l                  (@)
+                 l/                _) )_          \I
+                                   `\ /'
+'''
+
+lines = dragon_signature.splitlines()
 
 def clear_screen():
     os.system("cls" if os.name == "nt" else "clear")
@@ -253,7 +273,8 @@ def input_centered(prompt="", start_row=10, start_col=10):
             try:
                 if chars and len(chars) >= clear_width - len(prompt):
                     continue
-                chars.append(ch.decode())
+                if ch.decode().isprintable():
+                    chars.append(ch.decode())
             except:
                 pass
 
@@ -369,10 +390,12 @@ class player:
             if skill in self.skills:
                 self.skills[skill]["proficient"] = True
 
-        self.languages = races[char_race]["languages"]
+        self.languages = races[char_race]["languages"].copy()
         self.bonus_stats = races[char_race]["bonus"]
 
         for stat, bonus in self.bonus_stats.items():
+            if stat == 'choice':
+                continue
             if stat != 'all':
                 self.stats[stat] += bonus
             else:
@@ -380,6 +403,7 @@ class player:
                     self.stats[key] += bonus
 
         self.experience = 0
+        self.stat_points = 2 * (level - 1)
 
         self.hit_points = classes[char_class]["hit_points"]
 
@@ -513,19 +537,6 @@ class player:
             self.inventory.extend([light_hammer, tinkers_tools, leather_armor, explorer_pack])
             self.add_equipment(leather_armor)
             self.add_equipment(light_hammer)
-            spellbook = Items("Spellbook", "unique", 1)
-            self.inventory.extend([staff, spellbook])
-            self.add_equipment(hat)
-            self.add_equipment(staff)
-        elif char_class == "Rogue":
-            dagger = Items("Dagger", "weapon", 1, equipment_slot="main hand")
-            cloak = Items("Cloak", "equipment", 1, equipment_slot="torso", ac=1)
-            tools = Items("Thieves' Tools", "unique", 1)
-            self.inventory.extend([dagger, tools])
-            self.add_equipment(cloak)
-            self.add_equipment(dagger)
-
-
         # Basic items for all classes
         self.add_item(Items("Health Potion", "consumable", 3))
         self.add_item(Items("Food Ration", "consumable", 5))
@@ -548,42 +559,50 @@ class player:
         self.initiative = (self.stats["dexterity"] - 10) // 2
 
     def add_item(self, item):
+        if item in self.inventory:
+            return
         if item in self.equipment:
             self.remove_equipment(item)
+        if item.type == "consumable":
+            remaining = item.current_stack
+            for stack in self.inventory:
+                if stack.type == item.type and stack.name == item.name:
+                    moved = min(stack.max_stack - stack.current_stack, remaining)
+                    stack.current_stack += moved
+                    remaining -= moved
+                    if not remaining:
+                        return
+            item.set_current_stack(remaining)
         self.inventory.append(item)
+
+    def restore_inventory(self, items):
+        self.inventory = []
+        for item in items:
+            self.add_item(item)
 
     def remove_item(self, item):
         if item in self.inventory:
             self.inventory.remove(item)
         
     def add_equipment(self, item):
+        slot = item.getEquipmentSlot()
+        if slot not in self.equipped_slots or item in self.equipment:
+            return
+        old = self.equipped_slots[slot]
+        if old and old != "None":
+            self.unequip_item(old)
+        self.remove_item(item)
         self.equipment.append(item)
-        if item in self.inventory:
-            self.update_equipment(item)
-            self.remove_item(item)
+        self.equipped_slots[slot] = item
+        self.updateAC()
 
     def update_equipment(self, item):
-        if item in self.equipment:
-            equipSlot = item.getEquipmentSlot()
-
-            if self.equipped_slots[equipSlot] == 'None' or self.equipped_slots[equipSlot] == None:
-                self.equipped_slots[equipSlot] = item
-                self.updateAC()
-            else:
-                self.unequip_item(self.equipped_slots[equipSlot])
-
-                self.equipped_slots[equipSlot] = item
-
+        self.add_equipment(item)
 
     def unequip_item(self, item):
-        if self.equipped_slots.get(item.getEquipmentSlot()).name == item.name:
-
-            self.equipped_slots[item.getEquipmentSlot()] = 'None'
-            if item.armor_class != None:
-                self.armor_class -= item.armor_class
-
-            if item.type == "weapon" or item.type == "tool":
-                self.add_item(item)
+        if item in self.equipment:
+            self.remove_equipment(item)
+            self.inventory.append(item)
 
     def show_info(self, class_name, width, height):
         print(f"{'Showing info for ' + class_name}")
@@ -631,7 +650,7 @@ class player:
         print("Press any key to return . . .")
         msvcrt.getch()  
 
-    def create_new_game(self, width, height):
+    def create_new_game(self, width, height, animations=True):
         class_selected = 0
         race_selected = 0
         race_confirmed, class_confirmed = False, False
@@ -647,8 +666,8 @@ class player:
         print(" " * box_x + "|{:^{w}}|".format("Enter your name:", w=box_width-2))
         print(" " * box_x + "+" + "-" * (box_width - 2) + "+")
 
-        start_row = box_y + 7  
-        start_col = box_x - 4
+        start_row = box_y + 6
+        start_col = box_x - 15
 
         for i, line in enumerate(lines):
             print(f"\033[{start_row+i};{start_col}H{line}")
@@ -776,6 +795,10 @@ class player:
                         if 'one extra' in plr.languages:
                             plr.languages.remove('one extra')
                             plr.languages.append(extra_language_names[extra_language_selected])
+                        if "choice" in plr.bonus_stats:
+                            from panels import choose
+                            stat = choose("Extra ancestry bonus", list(plr.stats)) or "dexterity"
+                            plr.stats[stat] += plr.bonus_stats["choice"]
                         class_confirmed = True
                         break
                     elif confirm == b'n':
@@ -796,6 +819,8 @@ class player:
         print(f"{'3. Standard Array':^{width}}")
         while True:
             key = msvcrt.getch()
+            if key not in (b'1', b'2', b'3'):
+                continue
             if key == b'1' or key == b'3':
                 clear_screen()
                 stat_selected = 0
@@ -878,11 +903,13 @@ class player:
             elif key == b'2':
                 stats, points, costs = point_buy()
                 stat_selected = 0
-                w, s = False, False
+                bonuses = plr.stats.copy()
+                for stat in plr.stats:
+                    plr.stats[stat] += 8
                 while points > 0:
                     clear_screen()
                     print(f"{'Point Buy Stats: ':^{width}}")
-                    print(f"Assign stats...".center(width))
+                    print("W/S select or adjust, Enter confirm, F finish".center(width))
                     print()
                     for idx, stat in enumerate(plr.stats):
                         option_text = str(stat).center(width)
@@ -901,12 +928,14 @@ class player:
                     elif key == b's' and stat_selected < len(plr.stats) - 1:
                         stat_selected += 1
                     elif key in {b'\r', b'\n'}:
-                        stat_upgrade = max(8, plr.stats[plr.getSelectedStat(stat_selected)])
-                        mod = plr.stats[plr.getSelectedStat(stat_selected)]
+                        selected = plr.getSelectedStat(stat_selected)
+                        mod = bonuses[selected]
+                        stat_upgrade = plr.stats[selected] - mod
+                        points += costs[stat_upgrade]
                         while True:
                             clear_screen()
                             print(f"{'Point Buy Stats: ':^{width}}")
-                            print(f"Assign stats...".center(width))
+                            print("W/S select or adjust, Enter confirm, F finish".center(width))
                             print()                                
 
                             for idx, stat in enumerate(plr.stats):
@@ -922,25 +951,19 @@ class player:
                             print(f"{'Points Remaining: ' + str(points):^{width}}")
 
                             key = msvcrt.getch()
-                            if key == b'w' and stat_upgrade <= 14 and points >= costs.get(stat_upgrade + 1, 0):
+                            if key == b'w' and stat_upgrade < 15 and points >= costs.get(stat_upgrade + 1, 0):
                                 stat_upgrade += 1
-                                s = False
                             elif key == b's' and stat_upgrade > 8:
                                 stat_upgrade -= 1
-                                s = True
-                            elif key in {b'\r', b'\n'} and stat_upgrade != plr.stats[plr.getSelectedStat(stat_selected)]:
-                                if s:
-                                    plr.stats[plr.getSelectedStat(stat_selected)] = (stat_upgrade)
-
-                                    if stat_upgrade in costs:
-                                        points += costs[stat_upgrade]
-                                    break
-                                elif stat_upgrade <= 14 and points >= costs.get(stat_upgrade):
+                            elif key in {b'\r', b'\n'}:
+                                if stat_upgrade <= 15 and points >= costs.get(stat_upgrade, 0):
                                     plr.stats[plr.getSelectedStat(stat_selected)] = stat_upgrade + mod
 
                                     if stat_upgrade in costs:
                                         points -= costs[stat_upgrade]
                                     break
+                    elif key == b"f":
+                        break
             clear_screen()
             print(f"{'+' + ('=' * (width - 2)) + '+'}")
             print(f"{'Character Stats: ':^{width}}")
@@ -954,6 +977,8 @@ class player:
         plr.updateAC()
 
         clear_screen()
+        if not animations:
+            return plr
         qlines = quest_frame_one.splitlines()
 
         start_row = box_y
@@ -969,7 +994,7 @@ class player:
             start_row,
             start_col,
             text_row=text_row,
-            delay=0.045
+            delay=0.008
         )
 
         animate_text_meet_middle(
@@ -980,20 +1005,38 @@ class player:
             delay=0.02
         )
 
-        time.sleep(2.5)
+        time.sleep(0.25)
         return plr
 
 
     def remove_equipment(self, item): 
         self.equipment.remove(item)
+        self.equipped_slots[item.equipment_slot] = None
+        self.updateAC()
 
     
+    def increase_stat(self, stat):
+        if self.stat_points < 1 or stat not in self.stats:
+            return False
+        self.stat_points -= 1
+        self.stats[stat] += 1
+        if stat == "constitution" and self.stats[stat] >= 12 and self.stats[stat] % 2 == 0:
+            self.max_hit_points += 1
+            self.hit_points += 1
+        self.updateAC()
+        self.updateInitiative()
+        return True
+
     def level_up(self):
         self.level += 1
+        self.stat_points += 2
+        self.max_hit_points += 4
+        self.hit_points = self.max_hit_points
     
     def gain_experience(self, amount):
         self.experience += amount
-        if self.experience >= 100:
+        while self.experience >= 100 * self.level:
+            self.experience -= 100 * self.level
             self.level_up()
     
     def set_status_condition(self, condition):
@@ -1019,7 +1062,7 @@ class player:
     def heal(self, amount):
         if self.hit_points < self.max_hit_points:
             heal_amount = min(amount, self.max_hit_points - self.hit_points)
-            self.hit_points += randint(heal_amount * 0.5, heal_amount)
+            self.hit_points += heal_amount
 
     def getSelectedStat(self, num):
         for i, stat in enumerate(self.stats):
@@ -1038,64 +1081,32 @@ class player:
 
 
 def open_inventory(character, width, height):
-    clear_screen()
-    in_inventory = True
-    selected_col, selected_row = 0, 0  
-
-    inventory = getattr(character, 'inventory', ['Empty'])
-    if not isinstance(inventory, list):
-        inventory = [str(inventory)]
-
-    while in_inventory:
-    
+    selected_col, selected_row = 0, 0
+    inventory = character.inventory
+    while True:
         clear_screen()
-        print(f"{'+' + ('─' * (width - 2)) + '+'}")
-        print(f"{character.name}'s Info:".center(width))
-        print(f"{'+' + ('─' * (width - 2)) + '+'}")
-        stats_line = f" Class: {character.char_class} | Race: {character.char_race} | HP: {getattr(character, 'hit_points', 0)} | MP: {getattr(character, 'mana_points', 0)} | AC: {getattr(character, 'armor_class', 0)} | Level: {getattr(character, 'level', 1)}"
-        print(f"{stats_line:^{width}}")
-        print(f"{('─' * (width - 90)):^{width}}")
-        currency_items = [item for item in inventory if hasattr(item, 'type') and item.type == 'currency']
-        if currency_items:
-            currency_line = " | ".join([
-                f"{citem.name}: {citem.current_stack}" if hasattr(citem, 'name') and hasattr(citem, 'current_stack') else str(citem)
-                for citem in currency_items
-            ])
-            print(f"{'Currency:':^{width}}\n{currency_line:^{width}}")
+        print("+" + "\u2500" * (width-2) + "+")
+        print(f"{character.name}'s Info".center(width))
+        print("+" + "\u2500" * (width-2) + "+")
+        status = ", ".join(character.status_conditions) or "Healthy"
+        stats = (f"{character.char_race} {character.char_class}  |  L{character.level}  |  "
+                 f"HP {character.hit_points}/{character.max_hit_points}  MP {character.mana_points}  "
+                 f"AC {character.armor_class}  |  {status}")
+        print(stats[:width].center(width))
+        currency = "  |  ".join(f"{item.name}: {item.current_stack}" for item in inventory
+                                if item.type == "currency")
+        print(currency[:width].center(width))
         print()
 
-        # Separate currency items from inventory
-        non_currency_items = [item for item in inventory if not (hasattr(item, 'type') and item.type == 'currency')]
-        inventory_display = []
-        for item in non_currency_items:
-            if hasattr(item, 'type') and item.type != 'equipment':
-                name = item.name if hasattr(item, 'name') else str(item)
-                inventory_display.append(name)
-        # Equipment column: only show equipment items
+        pack = [item for item in inventory if item.type != "currency"]
+        inventory_display = [item.label() for item in pack]
         equipment_display = []
-        shown_names = set()
-        # Only show equipment column items
-        for eq in getattr(character, 'equipment', []):
-            name = eq.getName() 
-            part = eq.getEquipmentSlot() 
-            # If equipped, show (e, part); else, just name
-            part = str(part)
-            temp = character.equipped_slots.get(part, None)
-            if temp == 'None' or temp == None:
-                display = name
-            elif temp.name == name:
-                display = f"{name} (e, {part})"
-            else:
-                display = name
-
-            if display not in shown_names:
-                equipment_display.append(display)
-                shown_names.add(display)
-        if not equipment_display:
-            equipment_display = ['None']
-        statuses = getattr(character, 'statuses', ['Healthy'])
-        if not isinstance(statuses, list):
-            statuses = [str(statuses)]
+        for item in character.equipment:
+            label = item.label()
+            slot = f" ({item.equipment_slot})"
+            if len(label + slot) <= width//3 - 5:
+                label += slot
+            equipment_display.append(label)
 
         skills_attr = getattr(character, 'skills', ['None'])
         skills = []
@@ -1139,41 +1150,53 @@ def open_inventory(character, width, height):
 
         col1_width = col_width
         col2_width = col_width
-        col3_width = col_width-1
-        if columns[selected_col][selected_row] == '':
-            selected_row = 0
+        col3_width = width-4-col1_width-col2_width
+        counts = (len(pack), len(skills), len(character.equipment))
+        selected_row = min(selected_row, max(0, counts[selected_col]-1))
+        selected_item = None
+        if selected_col == 0 and pack:
+            selected_item = pack[selected_row]
+        elif selected_col == 2 and character.equipment:
+            selected_item = character.equipment[selected_row]
         print("┌{:─<{w1}}┬{:─<{w2}}┬{:─<{w3}}┐".format('', '', '', w1=col1_width, w2=col2_width, w3=col3_width))
         print("│{:^{w1}}│{:^{w2}}│{:^{w3}}│".format('Inventory', 'Skills', 'Equipment', w1=col1_width, w2=col2_width, w3=col3_width))
         print("├{:─<{w1}}┼{:─<{w2}}┼{:─<{w3}}┤".format('', '', '', w1=col1_width, w2=col2_width, w3=col3_width))
-        for i in range(max_rows):
+        page = max(4, height - 16)
+        first = max(0, selected_row - page + 1)
+        for i in range(first, min(max_rows, first + page)):
             row = []
             for col, w in zip(range(3), [col1_width, col2_width, col3_width]):
-                item = [col1, col2, col3][col][i]
-                prefix = "→ " if (selected_col == col and selected_row == i) else "   "
+                item = columns[col][i]
+                prefix = "\u2192 " if (selected_col == col and selected_row == i) else "  "
                 cell = (prefix + item)[:w].ljust(w)
                 row.append(cell)
             print("│" + "│".join(row) + "│")
         print("└{:─<{w1}}┴{:─<{w2}}┴{:─<{w3}}┘".format('', '', '', w1=col1_width, w2=col2_width, w3=col3_width))
 
-        status_line = f"Statuses: {', '.join(statuses)}"
-        print(f"┌{'─'*(width-2)}┐")
-        print(f"{status_line:^{width}}")
-        print(f"└{'─'*(width-2)}┘")
-        print(f"{'Press I to see stats':^{width}}")
+        if selected_item:
+            title, detail = selected_item.details(character)
+        elif selected_col == 1 and skills:
+            title = skills[selected_row]
+            detail = ""
+            if isinstance(skills_attr, dict):
+                skill = list(skills_attr.values())[selected_row]
+                detail = f"{skill['ability'].title()}  |  {skill.get('description', '')}"
+        else:
+            title, detail = "Empty", ""
+        print("\u250c" + "\u2500" * (width-2) + "\u2510")
+        for line in (title, detail):
+            print("\u2502" + line[:width-2].center(width-2) + "\u2502")
+        print("\u2514" + "\u2500" * (width-2) + "\u2518")
+        print("WASD select | I stats | Enter use/equip | Backspace return".center(width))
         key = msvcrt.getch()
         if key == b'w' and selected_row > 0:
             selected_row -= 1
-        elif key == b's' and selected_row < max_rows - 1:
-            if columns[selected_col][selected_row+1] != '':
-                selected_row += 1
+        elif key == b's' and selected_row + 1 < counts[selected_col]:
+            selected_row += 1
         elif key == b'a' and selected_col > 0:
             selected_col -= 1
-            if columns[selected_col][selected_row] == '' and columns[selected_col][selected_row-1] == '':
-                selected_row = 0
         elif key == b'd' and selected_col < 2:
             selected_col += 1
-            if columns[selected_col][selected_row] == '' and columns[selected_col][selected_row-1] == '':
-                selected_row = 0
         elif key == b'i':
             clear_screen()
             print(f"{'+' + ('=' * (width - 2)) + '+'}")
@@ -1188,127 +1211,40 @@ def open_inventory(character, width, height):
 
             msvcrt.getch()  
         elif key == b'\x08':
-            in_inventory = False
             clear_screen()
-            break
-        elif key in {b'\r', b'\n'}:
-            # Enter pressed: determine which column and item
-            if selected_col == 0:
-                # Inventory: Use or Equip item
-                item_name = col1[selected_row]
-                for obj in character.inventory:
-                    if hasattr(obj, 'name') and obj.name == item_name:
-                        actual_item = obj
-                        break
-                if actual_item:
-                    clear_screen()
-                    box_width = 40
-                    box_x = (width - box_width) // 2
-                    box_y = 10
-                    print("\n" * box_y)
-                    print(" " * box_x + "┌" + "─" * (box_width - 2) + "┐")
-                    if actual_item.type == "weapon" or actual_item.type == "tool":
-                        print(" " * box_x + "│{:^{w}}│".format("Equip Weapon/Tool", w=box_width-2))
-                        print(" " * box_x + "├" + "─" * (box_width - 2) + "┤")
-                        print(" " * box_x + "│{:^{w}}│".format(f"Equip '{actual_item.name}'? (Y/N)", w=box_width-2))
-                        print(" " * box_x + "└" + "─" * (box_width - 2) + "┘")
-                        while True:
-                            confirm = msvcrt.getch().lower()
-                            if confirm == b'y':
-                                # Equip weapon: move from inventory to equipment
-                                if actual_item in character.inventory:
-                                    character.add_equipment(actual_item)
-                                print()
-                                print(" " * box_x + "┌" + "─" * (box_width - 2) + "┐")
-                                print(" " * box_x + "|{:^{w}}|".format(f"'{actual_item.name}' equipped!", w=box_width-2))
-                                print(" " * box_x + "└" + "─" * (box_width - 2) + "┘")
-                                msvcrt.getch()
-                                break
-                            elif confirm == b'n':
-                                break
-                        clear_screen()
-                    else:
-                        print(" " * box_x + "│{:^{w}}│".format("Use Item", w=box_width-2))
-                        print(" " * box_x + "├" + "─" * (box_width - 2) + "┤")
-                        print(" " * box_x + "│{:^{w}}│".format(f"Use '{actual_item.name}'? (Y/N)", w=box_width-2))
-                        print(" " * box_x + "└" + "─" * (box_width - 2) + "┘")
-                        while True:
-                            confirm = msvcrt.getch().lower()
-                            if confirm == b'y':
-                                # Use item logic here
-                                print()
-                                print(" " * box_x + "┌" + "─" * (box_width - 2) + "┐")
-                                print(" " * box_x + "│{:^{w}}│".format(f"'{actual_item.name}' used!", w=box_width-2))
-                                print(" " * box_x + "└" + "─" * (box_width - 2) + "┘")
-                                msvcrt.getch()
-                                break
-                            elif confirm == b'n':
-                                break
-                        clear_screen()
-            elif selected_col == 1:
-                skill_name = col2[selected_row]
+            return
+        elif key in (b'\r', b'\n') and selected_item:
+            item = selected_item
+            action = "Unequip" if selected_col == 2 else "Equip" if item.equipment_slot else "Use"
+            clear_screen()
+            box_width = min(70, width-4)
+            margin = " " * ((width-box_width)//2)
+            print("\n" * (height//4))
+            print(margin + "\u250c" + "\u2500"*(box_width-2) + "\u2510")
+            for line in (title, detail, f"{action} {item.name}? (Y/N)"):
+                print(margin + "\u2502" + line[:box_width-2].center(box_width-2) + "\u2502")
+            print(margin + "\u2514" + "\u2500"*(box_width-2) + "\u2518")
+            if msvcrt.getch().lower() != b'y':
+                continue
+            if action == "Unequip":
+                character.unequip_item(item)
+                result = f"{item.name} unequipped."
+            elif action == "Equip":
+                character.add_equipment(item)
+                result = f"{item.name} equipped."
+            elif item.type != "consumable":
+                result = "Cannot use this here."
+            elif character.hit_points >= character.max_hit_points:
+                result = "Already healthy."
+            else:
+                before = character.hit_points
+                item.consume_item(character)
+                if not item.current_stack:
+                    character.remove_item(item)
+                result = f"+{character.hit_points-before} HP  |  {item.current_stack} left"
+            print(result.center(width))
+            msvcrt.getch()
 
-
-            elif selected_col == 2:
-                # Equipment: Unequip
-                eq_item_name = col3[selected_row]
-                if ' (e' in eq_item_name:
-                    eq_item_name = eq_item_name.split(' (e')[0]
-                eq_item = None
-                for obj in character.equipment:
-                    if hasattr(obj, 'name') and obj.name == eq_item_name:
-                        eq_item = obj
-                        break
-                if eq_item:
-                    clear_screen()
-                    box_width = 40
-                    box_x = (width - box_width) // 2
-                    box_y = 10
-                    print("\n" * box_y)
-                    if character.equipped_slots.get(eq_item.equipment_slot) == 'None' or character.equipped_slots.get(eq_item.equipment_slot) is None or character.equipped_slots.get(eq_item.equipment_slot).getName() != eq_item.getName():
-                        print(" " * box_x + "┌" + "─" * (box_width - 2) + "┐")
-                        print(" " * box_x + "│{:^{w}}│".format("Equip Equipment", w=box_width-2))
-                        print(" " * box_x + "├" + "─" * (box_width - 2) + "┤")
-                        print(" " * box_x + "│{:^{w}}│".format(f"Equip '{eq_item.name}'? (Y/N)", w=box_width-2))
-                        print(" " * box_x + "└" + "─" * (box_width - 2) + "┘")
-                        while True:
-                            confirm = msvcrt.getch().lower()
-                            if confirm == b'y':
-                                character.update_equipment(eq_item)
-                                print()
-                                print(" " * box_x + "┌" + "─" * (box_width - 2) + "┐")
-                                print(" " * box_x + "│{:^{w}}│".format(f"'{eq_item.getName()}' equipped!", w=box_width-2))
-                                print(" " * box_x + "└" + "─" * (box_width - 2) + "┘")
-                                msvcrt.getch()
-                                break
-                            elif confirm == b'n':
-                                break
-                    elif character.equipped_slots.get(eq_item.equipment_slot).getName() == eq_item.getName():
-                        print(" " * box_x + "┌" + "─" * (box_width - 2) + "┐")
-                        print(" " * box_x + "│{:^{w}}│".format("Unequip Equipment", w=box_width-2))
-                        print(" " * box_x + "├" + "─" * (box_width - 2) + "┤")
-                        print(" " * box_x + "│{:^{w}}│".format(f"Unequip '{eq_item.getName()}'? (Y/N)", w=box_width-2))
-                        print(" " * box_x + "└" + "─" * (box_width - 2) + "┘")
-                        while True:
-                            confirm = msvcrt.getch().lower()
-                            if confirm == b'y':
-                                character.unequip_item(eq_item)
-                                print()
-                                print(" " * box_x + "┌" + "─" * (box_width - 2) + "┐")
-                                print(" " * box_x + "│{:^{w}}│".format(f"'{eq_item.getName()}' unequipped!", w=box_width-2))
-                                print(" " * box_x + "└" + "─" * (box_width - 2) + "┘")
-                                msvcrt.getch()
-                                break
-                            elif confirm == b'n':
-                                break
-
-
-        clear_screen()
-        # After unequipping, ensure selected_row is clamped to valid range
-        selected_row = min(selected_row, max(len(col1), len(col2), len(col3)) - 1)
-        continue
-
-        
 
 if __name__ == "__main__":
     plr = player("Player", "Rogue", "Human", 1)

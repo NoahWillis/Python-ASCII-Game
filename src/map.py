@@ -1,3 +1,5 @@
+from healthbar import HealthBar
+import shutil
 import random
 import os
 import sys
@@ -46,8 +48,7 @@ CHUNK_SIZE = 50
 HUD_WIDTH = 32
 STATUS_HEIGHT = 4
 
-VIEW_WIDTH = os.get_terminal_size().columns
-VIEW_HEIGHT = os.get_terminal_size().lines
+VIEW_WIDTH, VIEW_HEIGHT = shutil.get_terminal_size()
 
 MAP_WIDTH = VIEW_WIDTH - HUD_WIDTH
 MAP_HEIGHT = VIEW_HEIGHT - STATUS_HEIGHT
@@ -115,6 +116,23 @@ def ensure_open_area(grid):
             for x in range(cx - 6, cx + 6):
                 grid[y][x] = FLOOR_CELL
 
+def smooth_walls(grid):
+    """Five passes of the classic eight-neighbour rule. Sum triples once per row."""
+    size = len(grid)
+    for _ in range(5):
+        triples = [[a + b + c for a, b, c in zip(row, row[1:], row[2:])]
+                   for row in grid]
+        new = [grid[0]]
+        for y in range(1, size-1):
+            row = grid[y]
+            # Including the centre, five of nine means a wall. This keeps
+            # the original centre value when exactly four neighbours are walls.
+            inner = [int(a+b+c >= 5) for a, b, c in zip(triples[y-1], triples[y], triples[y+1])]
+            new.append([row[0], *inner, row[-1]])
+        grid = [*new, grid[-1]]
+    return grid
+
+
 def generate_chunk(cx, cy):
     size = CHUNK_SIZE + PAD * 2
     grid = []
@@ -127,19 +145,7 @@ def generate_chunk(cx, cy):
             row.append(WALL_CELL if world_noise(wx, wy) < 0.45 else FLOOR_CELL)
         grid.append(row)
 
-    for _ in range(5):
-        new = [r[:] for r in grid]
-        for y in range(1, size - 1):
-            for x in range(1, size - 1):
-                walls = sum(
-                    1
-                    for dy in (-1, 0, 1)
-                    for dx in (-1, 0, 1)
-                    if not (dx == 0 and dy == 0)
-                    and grid[y + dy][x + dx] == WALL_CELL
-                )
-                new[y][x] = WALL_CELL if walls >= 5 else FLOOR_CELL if walls <= 3 else grid[y][x]
-        grid = new
+    grid = smooth_walls(grid)
 
     cropped = [row[PAD:PAD + CHUNK_SIZE] for row in grid[PAD:PAD + CHUNK_SIZE]]
     ensure_open_area(cropped)
@@ -174,7 +180,8 @@ def generate_chunk(cx, cy):
 # =========================
 
 class ChunkManager:
-    def __init__(self):
+    def __init__(self, generator=None):
+        self.generator = generator
         self.loaded = {}
         self.modified = set()
 
@@ -183,8 +190,11 @@ class ChunkManager:
 
     def get_chunk(self, cx, cy):
         if (cx, cy) not in self.loaded:
-            chunk = generate_chunk(cx, cy)
-            self.load_chunk(cx, cy, chunk)
+            if self.generator:
+                chunk = self.generator(cx, cy)
+            else:
+                chunk = generate_chunk(cx, cy)
+                self.load_chunk(cx, cy, chunk)
             self.loaded[(cx, cy)] = chunk
         return self.loaded[(cx, cy)]
 
@@ -284,16 +294,20 @@ def draw_world(cm, character):
     half_w = MAP_INNER_WIDTH // 2
     half_h = MAP_INNER_HEIGHT // 2
 
-    for row, wy in enumerate(range(py - half_h, py + half_h)):
+    for row, wy in enumerate(range(py - half_h, py - half_h + MAP_INNER_HEIGHT)):
         move_cursor(1, row + 1)  # inside border
         line = ""
 
-        for wx in range(px - half_w, px + half_w):
+        for wx in range(px - half_w, px - half_w + MAP_INNER_WIDTH):
+            if cm.generator and not (0 <= wx < CHUNK_SIZE and 0 <= wy < CHUNK_SIZE):
+                line += " "
+                continue
             cx, cy, lx, ly = world_to_chunk(wx, wy)
             if wx == px and wy == py:
                 line += player_tile.symbol
             else:
-                line += cm.get_chunk(cx, cy)[ly][lx].symbol
+                tile = cm.get_chunk(cx, cy)[ly][lx]
+                line += tile.symbol if tile.id != '#' else ' '
 
         sys.stdout.write(line)
 
@@ -315,28 +329,36 @@ def draw_box(x, y, w, h, title=None):
     sys.stdout.write("└" + "─" * (w - 2) + "┘")
 
 
-def draw_hud(player):
+def draw_hud(player, *, status=True, mana_max=None):
     x = MAP_WIDTH
 
-    draw_box(x, 0, HUD_WIDTH, 5, f" Info ")
-    move_cursor(x + 2, 2)
-    sys.stdout.write(f"Level {player.level} {ANSI_GRAY}[{player.experience}/10]{ANSI_RESET}")
-    move_cursor(x + 2, 3)
-    sys.stdout.write(f"{player.name} the {player.char_race} {player.char_class}")
+    def line(row, value):
+        move_cursor(x+2, row)
+        sys.stdout.write(value)
 
-    draw_box(x, 5, HUD_WIDTH, 9, f" Stats ")
-    move_cursor(x + 2, 7)
-    sys.stdout.write(f"HP {player.hit_points}/{player.max_hit_points}")
-    move_cursor(x + 2, 8)
-    sys.stdout.write(f"Main Hand: {player.equipped_slots['main hand'].name if 'main hand' in player.equipped_slots else 'None'}")
-    move_cursor(x + 2, 9)
-    sys.stdout.write(f"Off Hand: {player.equipped_slots['offhand'].name if 'offhand' in player.equipped_slots else 'None'}")
+    def gauge(row, name, amount, maximum, color):
+        label = f"{name} {amount}/{maximum}"
+        length = max(1, HUD_WIDTH-7-len(label))
+        line(row, label + " " + HealthBar.meter(amount, maximum, length, color))
 
+    draw_box(x, 0, HUD_WIDTH, 5, " Info ")
+    line(1, f"{player.name} the {player.char_race} {player.char_class}"[:HUD_WIDTH-4])
+    points = f"  [L] +{player.stat_points} stats" if not status and player.stat_points else ""
+    line(2, f"Level {player.level}{points}"[:HUD_WIDTH-4])
+    gauge(3, "XP", player.experience, 100*player.level, "yellow")
+    draw_box(x, 5, HUD_WIDTH, 9, " Stats ")
+    gauge(6, "HP", player.hit_points, player.max_hit_points, "green")
+    if mana_max is None:
+        line(7, f"MP {player.mana_points}")
+    else:
+        gauge(7, "MP", player.mana_points, mana_max, "blue3")
+    line(8, f"AC {player.armor_class}   Initiative {getattr(player, 'initiative', 0):+}")
+    for row, slot, title in ((10, "main hand", "Main Hand"), (11, "offhand", "Off Hand")):
+        name = getattr(player.equipped_slots.get(slot), "name", "None")
+        line(row, f"{title}: {name}"[:HUD_WIDTH-4])
     draw_box(x, 14, HUD_WIDTH, VIEW_HEIGHT - 14 - STATUS_HEIGHT, " Description ")
-    move_cursor(x + 2, 16)
-    move_cursor(x + 2, 17)
-
-    draw_status_bar()
+    if status:
+        draw_status_bar()
 
 def draw_status_bar(prompt="Use WASD to move. Q to quit."):
     y = VIEW_HEIGHT - STATUS_HEIGHT
@@ -350,7 +372,7 @@ def draw_status_bar(prompt="Use WASD to move. Q to quit."):
 def get_key():
     if os.name == "nt":
         import msvcrt
-        return msvcrt.getch().decode("utf-8").lower()
+        return msvcrt.getwch().lower()
     import tty, termios
     fd = sys.stdin.fileno()
     old = termios.tcgetattr(fd)

@@ -1,145 +1,171 @@
-# Python-ASCII-Game
-A open world DND inspired game with ascii characters made in python.
-```
-              ______________                  
-        ,===:'.,            `-._                
-            `:.`---.__         `-._             
-            `:.     `--.         `.             
-               \.        `.         `.         
-        (,,(,   \.         `.   ____,-`.,                           ____   _   _   ____ 
-    (,'     `/   \.   ,--.___`.'                                   |  _ \ | \ | | |  _ \
-,  ,'  ,--.  `,   \.;'         `                                   | | | ||  \| | | | | |
-` {D, {    \  :    \;                                              | |_| || |\  | | |_| |
-    V,,'   /  /    //                                              |____/ |_| \_| |____/ 
-    j;    /  ,' ,-//.    ,---.      ,
-    f\;' /  ,' /  _  \  /  _  \   / /
-         \   `'  / \  `'  / \  `.' /
-          `.___,'   `.__,'   `.__,'  
-```
-# Character Creation
-# Python-ASCII-Game
+# Python ASCII Game | The Hollow Bell
 
-A open world DND inspired game with ASCII characters made in Python.
-```
-              ______________                  
-        ,===:'.,            `-._                
-            `:.`---.__         `-._             
-            `:.     `--.         `.             
-               \.        `.         `.         
-        (,,(,   \.         `.   ____,-`.,                           ____   _   _   ____ 
-    (,'     `/   \.   ,--.___`.'                                   |  _ \ | \ | | |  _ \
-,  ,'  ,--.  `,   \.;'         `                                   | | | ||  \| | | | | |
-` {D, {    \  :    \;                                              | |_| || |\  | | |_| |
-    V,,'   /  /    //                                              |____/ |_| \_| |____/ 
-    j;    /  ,' ,-//.    ,---.      ,
-    f\;' /  ,' /  _  \  /  _  \   / /
-         \   `'  / \  `'  / \  `.' /
-          `.___,'   `.__,'   `.__,'  
-```
-## Character Creation
+A bell rings under the river. Your voice answers from a tower on the far bank.
+Visit three settlements, recover the stolen notes and decide what the bell should do when the next flood comes.
 
-_See the in-game character creation screens or `src/character.py` for details._
+## Run
 
----
-
-## About this project
-
-This repository contains an open-world, D&D-inspired ASCII game written in Python. The world is procedurally generated (large worlds are supported), with different biomes, landmasses, caves/dungeons, and simple NPC behavior. The code focuses on being easy to read and extend while keeping runtime performance reasonable for very large maps.
-
-The README below documents how to run the project, the available controls, the save system (including fast-save options), and tips for contributors.
-
-## Features
-
-- Procedural world generation with multiple landmasses (plains, desert, snow) and beaches.
-- Viewport-based rendering and keyboard-driven movement.
-- Caves and dungeons generated separately from the overworld.
-- Simple NPC/enemy systems and basic interactions (enter caves, enemies that move toward the player).
-- Multiple save/load implementations are included in `src/saving.py` (JSON world saves, and faster binary/RLE variants).
-
-## Requirements
-
-- Python 3.10+ (the project has been tested with Python 3.11/3.13 on Windows)
-- Standard library only for the default code. Optional packages (lz4 / zstandard / numpy) can be used to speed up compression and IO.
-
-## How to run
-
-1. Open a terminal (PowerShell on Windows is fine).
-2. From the workspace root run:
+Use Python 3.10 or newer from the project root. The game uses only the standard library.
+Tested on Windows with Python 3.13.
 
 ```powershell
-# Recommended (Windows): run the bundled batch wrapper
-.\play.bat
-
-# Alternatively run directly with Python:
-python -m src.start_main
+python src/start_main.py
 ```
 
-3. Use the main menu to start a new game or load an existing save.
+On Windows, the existing play.bat launcher also works. It attempts to install Python if missing.
+Use Windows Terminal at 100 columns by 36 rows or larger for the full artwork.
+At 80 by 24 or larger, interactive Windows sessions use the original dragon menu,
+character creation, bordered map, side HUD and three-column inventory.
+Choose the window size before launching.
 
-Notes:
+- Start Game creates a new hero and a seeded open world. W/S selects, Enter confirms, I shows race or class details.
+- Choose 1 to roll, 2 for point buy or 3 for the standard array. Select a stat, then a value. Point buy starts at 8 and F accepts unspent points.
+- Press Enter at Reedwick and choose Talk. Visit Jobs for a letter from Pip the carrier pigeon.
+- Head to Salt Cave. Follow the gold road east and take the first northern spur. The journal gives exact coordinates. East increases x and south increases y.
+- If a battle goes badly, return to Reedwick. Fen offers free healing. Defeat costs up to three gold and sends you back there. Cleared rooms stay cleared.
 
-- The game prints ASCII art and uses ANSI escape sequences for coloring and cursor movement. On Windows, a recent terminal (Windows Terminal or the native console on modern Windows) gives the best experience.
-- Large worlds (e.g., 4000×4000) may take a couple of seconds to generate depending on CPU and features enabled.
+## Windows controls
 
-## Controls
+| Key | Action |
+| --- | --- |
+| W A S D | Walk one tile outdoors or underground |
+| . | Wait one turn (five game minutes) |
+| Enter or E | Visit, investigate, descend or answer the inscription |
+| W/S, Enter, Backspace | Select, confirm or return in panels |
+| I | Inventory. Use WASD to browse, Enter to use or equip, I for stats and Backspace to close |
+| L | Preview and spend level-up points. Enter selects, Apply confirms and Backspace leaves points unspent. |
+| J | Journal, locations, discoveries and world seed |
+| ? | Map legend and help |
+| T | Travel between discovered sites while outside |
+| R / X | Search a dungeon room / leave the dungeon |
+| M | Toggle effects. Settings also controls the opening animation |
+| K / Q | Save / save and return to the title |
 
-- Movement: WASD
-- Open inventory: I
-- Interact / enter: Enter
-- Quit (in-game): Q
-- Main menu: navigate with W/S and press Enter
+In the Windows campaign, the red @ marks your position. Follow gold roads to
+amber settlements and purple dungeon entrances. Blue rivers and X walls block
+movement. Bridges cross water. The camera scrolls across chunks of 50 by 50 tiles in
+all directions, including negative coordinates. Step on ! to remember a camp
+for fast travel and press Enter to refill HP and MP. The sidebar tracks the
+direction and distance to your main objective. Press ? for the symbol key. Dialogues replace the map while
+the sidebar stays visible. Use W/S to scroll longer journal entries.
 
-## Save system (summary)
+Hostile figures on red tiles mark bandits (B), wolves (W) and spiders (S).
+The plain map uses the letters alone. Approach a marker to preview the enemy's
+stats, then step onto it to fight or walk around it. Fleeing leaves the enemy
+on the map. Victories persist across saves. Roads, camps and towns stay clear.
 
-The project historically saved individual region files under `mapSave/`. Recent changes consolidate saves into a world-level directory: `worldSave/`.
+## Time and exploration
 
-Available save/load functions are in `src/saving.py`:
+The HUD shows the day, time and light conditions. Each successful step or wait
+advances five minutes. You can leave a menu open without spending turns. Resting
+at an inn or camp advances eight hours. Every fourth turn outdoors, nearby enemies
+try to move one tile in their territory. They avoid the player and safe routes.
+Stepping into an enemy still initiates combat.
 
-- `save_maps(maps, folder='worldSave')` / `load_maps(folder='worldSave')` — plain JSON world save, human-readable and easy to debug.
-- `save_world_fast(...)` / `load_world_fast(...)` — binary + RLE + zlib compressed saves for much faster IO and smaller files. Supports atomic writes and optional background (threaded) saving.
+| Light | Hours | Sight in open terrain |
+| --- | --- | --- |
+| Dawn | 05:00-07:00 | 9 tiles |
+| Day | 07:00-18:00 | Full viewport |
+| Dusk | 18:00-20:00 | 9 tiles |
+| Night | 20:00-05:00 | 4 tiles |
 
-Where `maps` is the in-memory dict mapping region coordinates (x,y) to tuples of `(Map, player_x, player_y[, enemies])`.
+Underground, sight starts at four tiles all day. Equip the Torch in your offhand
+with I and Enter to add five tiles of light and a warm glow. Darkvision adds two
+tiles without a torch. Solid walls and locked doors stop the light. Plain mode
+uses the same sight rules without color.
 
-If you prefer portability/debugging, use the JSON world save. For runtime performance on large worlds use the fast binary variant.
+Caves, ruins and the spire keep their branching room layout. Walk through the
+corridors with WASD. Dim tiles show where you have already explored. Step onto
+E to fight the guardian, k for the key, $ for treasure or B for the boss. A +
+marks a locked door. In the ? room, press Enter to read the puzzle. Search the
+key room with R. Return to the < stairs and press Enter or use X to leave early.
 
-## Making saving faster (practical tips)
+## Equipment and combat
 
-If saving is a bottleneck, try these options (ordered from easiest to most effective):
+In the inventory, highlight a weapon or armor piece to compare it with your
+current gear. DMG shows the weapon dice and AC shows the armor bonus. Potions,
+rations and water stack up to 99 per slot. Using or selling consumes one unit.
+Loading an older campaign combines duplicate consumables automatically.
 
-1. Switch to the binary fast saver: `save_world_fast` uses integer tile IDs, run-length encoding (RLE), and zlib compression. It is much faster and produces smaller files than JSON.
-2. Use a low compression level (zlib level 1) — it reduces CPU time while still cutting file size. Best for frequent saves.
-3. Save asynchronously: call the fast saver with `async_write=True` so the game thread continues while save runs in the background.
-4. Implement dirty-region saves: split your world into fixed-size chunks (e.g., 256×256) and only save chunks that changed since the last checkpoint.
-5. Use a faster compressor (optional): install `lz4` or `zstandard` and replace zlib for much faster compression/decompression.
-6. Stream or chunk writes to avoid building very large in-memory buffers.
+In battle use WASD and Enter or press 1 through 6 to act immediately.
+The portraits show health, armor and each round's HP changes. Press ? for the
+rolls and combat log. Guard recovers one MP and counters charged attacks.
+Bash trades accuracy and defense for damage. Spark spends two MP and bypasses armor.
+A natural 20 rolls extra damage. A torch in the offhand or darkvision helps against traps.
+A bow in the offhand takes priority over the main weapon. Only gold is spent at shops.
+XP thresholds increase by 100 each level. Leveling restores health and mana
+and awards two points. Each point adds one to an ability. The L screen previews
+modifier changes. Strikes use the higher of Strength and Dexterity. Spark uses
+the highest of Intelligence, Wisdom and Charisma. Dexterity affects armor and
+initiative. Each positive Constitution modifier adds one maximum HP.
 
-These techniques are already supported or demonstrated in `src/saving.py`. If you want, we can wire `start_main.save_game()` to call the fast saver asynchronously by default.
+## Plain mode
 
-## Development notes
+```powershell
+python src/start_main.py --plain
+```
 
-- Map generation and world size: `src/map.py` creates landmasses and supports adjustable parameters (landmass sizes, number of landmasses). The Map class stores `landmasses` metadata used for player spawning.
-- Viewport rendering: `start_main.py` uses viewport-relative rendering and cursor movement to reduce full-screen prints. Further optimization can redraw only changed rows/tiles.
-- Tests & verification: a small smoke test that generates a small map, saves with `save_world_fast`, then loads it back is a good first unit test to add.
+Small windows, redirected streams and non-Windows terminals use this layout automatically.
+Enter commands followed by Enter. Use new, load, import or quit. New accepts a numeric seed.
+Use wasd or a sequence such as dddd, e to enter, j for objectives, i for items, l for stat points,
+t for travel, ? for help, r to search, x to exit a dungeon, anim to toggle effects,
+save for a checkpoint and q to save and quit to the menu. Type the answer to a riddle.
+Use the displayed words in town and single letters during combat.
 
-## Contributing
+## Saves and compatibility
 
-Contributions are welcome. Good first issues:
+Both layouts share one campaign slot at saves/vale.json. Save outside combat.
+Q writes the current state. Closing the window or interrupting the program can lose changes
+since the last checkpoint. New and imported games prompt before starting if a slot exists.
+Copy the file elsewhere before replacing a campaign you want to keep.
 
-- Add automated tests for save/load round-trip (JSON and fast binary).
-- Implement dirty-chunk tracking and partial save logic.
-- Add more biomes, village placement logic, and small QoL for the main menu.
+Load Game offers the campaign or an import from character_save.txt.
+Import carries over the original hero, stats, XP, languages, proficiencies, inventory
+and worn gear. The campaign starts in Reedwick at seed 12345 with recalculated armor
+and maximum health. Old map coordinates and chunk edits stay in the original world.
+Use python src/start_main.py --classic on Windows to play the original sandbox.
+That mode uses the old files and writes to them when you quit.
 
-When contributing:
+Version 1 campaign saves keep their original story coordinates with new wilderness
+outside the old valley. New games spread the eight story sites across multiple
+chunks. Returning characters receive two points per past level above level one.
+Versions 1 and 2 load at 08:00 on day one. An older dungeon save resumes at the
+center of its saved room. The next save writes version 3 with the clock, patrol
+locations, explored dungeon tiles and exact position, including mid-corridor saves.
 
-1. Create a branch from `main` with a descriptive name.
-2. Keep changes focused and include tests where appropriate.
-3. Run the project locally and verify generation and saving before opening a PR.
+Campaign saves use a versioned JSON snapshot, a checksum and a temporary file replaced on success.
+The map and corridors regenerate from the seed. Discovery, quest flags, cleared rooms,
+current room, pending objectives and encounter RNG state persist. A damaged file
+is reported at load. Restore your copy if one is available.
 
-## Troubleshooting
+## Tests and content
 
-- If the terminal shows garbled colors or escape codes, try a different terminal (Windows Terminal or ConEmu) or enable VT processing on older Windows builds.
-- If a push fails because a save file is large, add `worldSave/` to `.gitignore` (it already exists in this repo). If a large file is already committed, remove it from history (use `git filter-branch` or `git rm --cached`) with care.
+```powershell
+python -m unittest discover -v
+```
 
-## License
+- src/cartography.py renders the shared viewport, torchlight and fog in both layouts.
+- src/depths.py carves the room graph into connected tiles and calculates sight lines.
+- src/vale.py contains PLACES, OPEN_SITES, DEPTHS, biome generation and the room graph.
+  Keep site coordinates distinct and inside the road span. Run the route tests after changes.
+- src/campaign.py contains STORY, JOBS, SHOP and the transitions that grant rewards.
+  For a new job, define its giver, objective and reward, then handle its completion flag in Game.job.
+- src/healthbar.py draws the shared meters. src/duel.py contains Windows combat portraits and actions.
+- src/npcs.py supplies enemy statistics. Register special behavior and hints in src/battle.py.
+  src/character.py and src/items.py own player and equipment data.
+- src/start_main.py and src/map.py retain the original menu and HUD. src/panels.py adds Windows
+  interactions. src/terminal.py supplies plain controls and shared journal text.
+- src/archive.py handles imports and snapshots. Version or migrate saves before changing
+  persisted field names, site identities or the seed algorithm.
 
-This project is provided under the MIT License — add a `LICENSE` file or set your preferred license.
+The campaign has eight authored sites, four side jobs, three seven-room
+dungeons and two story endings. Dungeon corridors vary by seed and use the same set
+of room functions. Nix assists attacks automatically. Settlements use interaction menus.
+The original sandbox remains separate.
+
+## Continuation prompt
+
+Extend The Hollow Bell while keeping the existing Windows menu, inventory, creation and HUD.
+Add a second dungeon layout to src/vale.py, give Nix a selectable support action in
+src/battle.py and both interfaces, and add multiple campaign slots with migration from
+src/archive.py versions 1 through 3. Preserve old seeds and add regression tests to test_campaign.py.
